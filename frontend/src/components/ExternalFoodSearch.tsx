@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from 'react';
 import { ApiError } from '../api/client';
 import { useBarcodeLookup, useDeleteFood, useExternalFoods, useImportFood } from '../api/hooks';
 import type { BarcodeLookup, ExternalFood, Food, MfdsKind } from '../api/types';
+import { submitOnEnter } from '../lib/enterKey';
 import { formatAmount, formatGram, formatKcal } from '../lib/format';
 import ui from '../styles/ui.module.css';
 import { Empty, ErrorState, errorMessage, Loading } from './QueryState';
@@ -148,6 +149,8 @@ function NameSearch({ onPick, onRemove, onSubmit, busy }: SearchProps) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    // Enter로도 제출되므로 빈 검색은 무시한다(검색 버튼은 이때 비활성)
+    if (text.trim() === '' && maker.trim() === '') return;
     onSubmit();
     const m = maker.trim();
     // 일반 식품(품목대표)에는 업체명이 없으므로 브랜드를 넣으면 브랜드·외식 범위로 찾는다
@@ -174,6 +177,8 @@ function NameSearch({ onPick, onRemove, onSubmit, busy }: SearchProps) {
               value={text}
               maxLength={MAX_QUERY}
               onChange={(e) => setText(e.target.value)}
+              onKeyDown={submitOnEnter}
+              enterKeyHint="search"
             />
           </div>
           <div className={ui.field}>
@@ -186,6 +191,8 @@ function NameSearch({ onPick, onRemove, onSubmit, busy }: SearchProps) {
               value={maker}
               maxLength={MAX_MAKER}
               onChange={(e) => setMaker(e.target.value)}
+              onKeyDown={submitOnEnter}
+              enterKeyHint="search"
             />
           </div>
           <button type="submit" className={ui.secondary} disabled={text.trim() === '' && maker.trim() === ''}>
@@ -275,6 +282,7 @@ function BarcodeSearch({ onPick, onRemove, onSubmit, busy }: SearchProps) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (text.trim() === '') return;
     onSubmit();
     const digits = text.replace(/[\s-]/g, '');
     if (!BARCODE.test(digits)) {
@@ -302,6 +310,8 @@ function BarcodeSearch({ onPick, onRemove, onSubmit, busy }: SearchProps) {
               aria-invalid={invalid || undefined}
               aria-describedby={invalid ? id + '-err' : undefined}
               onChange={(e) => setText(e.target.value)}
+              onKeyDown={submitOnEnter}
+              enterKeyHint="search"
             />
           </div>
           <button type="submit" className={ui.secondary} disabled={text.trim() === ''}>

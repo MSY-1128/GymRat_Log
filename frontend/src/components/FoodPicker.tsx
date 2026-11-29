@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { useFoods } from '../api/hooks';
 import type { Food } from '../api/types';
 import { formatAmount, formatKcal } from '../lib/format';
+import { onEnter } from '../lib/enterKey';
 import { useDebounced } from '../lib/useDebounced';
 import ui from '../styles/ui.module.css';
 import { Empty, ErrorState, Loading } from './QueryState';
@@ -20,7 +21,10 @@ const MAX_QUERY = 50;
 export function FoodPicker({ selected, onSelect, error }: Props) {
   const [text, setText] = useState('');
   const [page, setPage] = useState(0);
-  const q = useDebounced(text.trim(), 300);
+  const debounced = useDebounced(text.trim(), 300);
+  // Enter를 누르면 기다리지 않고 바로 찾는다(식단 폼이 제출되지 않게)
+  const [instant, setInstant] = useState<string | null>(null);
+  const q = instant === text.trim() ? instant : debounced;
   const foods = useFoods(q, page);
   const inputId = useId();
   const groupName = useId();
@@ -42,6 +46,15 @@ export function FoodPicker({ selected, onSelect, error }: Props) {
             setText(e.target.value);
             setPage(0);
           }}
+          onKeyDown={(e) => {
+            // 한글 조합이 끝난 뒤의 값을 읽도록 실행 시점에 가져온다
+            const input = e.currentTarget;
+            onEnter(() => {
+              setInstant(input.value.trim());
+              setPage(0);
+            })(e);
+          }}
+          enterKeyHint="search"
           aria-invalid={error ? true : undefined}
         />
         {error && <p className={ui.fieldError}>{error}</p>}

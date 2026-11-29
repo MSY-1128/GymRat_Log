@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
@@ -119,6 +119,38 @@ describe('식약처 DB 연동', () => {
     expect(await screen.findByText('현미밥', { selector: 'strong' })).toBeInTheDocument();
     expect(await within(results).findByRole('button', { name: '현미밥 내 음식에서 삭제' })).toBeInTheDocument();
     confirm.mockRestore();
+  });
+
+  it('searches with the Enter key, also after Korean composition, without submitting the meal form', async () => {
+    const { state } = createFakeServer();
+    state.external = [ext({})];
+    const user = userEvent.setup();
+    const form = await openMfds(user);
+    const externalCalls = () => state.calls.filter((c) => c.path === '/foods/external');
+
+    // 빈 칸에서 Enter는 아무것도 하지 않는다
+    await user.type(within(form).getByLabelText('식약처 DB 검색어'), '{Enter}');
+    expect(externalCalls()).toHaveLength(0);
+
+    await user.type(within(form).getByLabelText('식약처 DB 검색어'), '현미밥{Enter}');
+    expect(await screen.findByRole('list', { name: '식약처 DB 검색 결과' })).toBeInTheDocument();
+    expect(externalCalls()).toHaveLength(1);
+
+    // 한글 조합 중 Enter: 조합이 끝난 뒤 마지막 글자까지 넣어 찾는다
+    const maker = within(form).getByLabelText('브랜드 (선택)');
+    fireEvent.change(maker, { target: { value: '농시' } });
+    fireEvent.keyDown(maker, { key: 'Enter', isComposing: true });
+    expect(externalCalls()).toHaveLength(1);
+    fireEvent.change(maker, { target: { value: '농심' } });
+    fireEvent.compositionEnd(maker);
+    await waitFor(() => expect(externalCalls()).toHaveLength(2));
+
+    // 위쪽 음식 검색 칸의 Enter는 식단을 제출하지 않고 바로 찾는다
+    await user.type(screen.getByLabelText('음식 검색'), '닭가슴{Enter}');
+    expect(screen.queryByText('음식을 선택해 주세요.')).not.toBeInTheDocument();
+    expect(state.calls.some((c) => c.method === 'POST' && c.path === '/meals')).toBe(false);
+    await waitFor(() => expect(screen.queryByRole('radio', { name: /현미밥/ })).not.toBeInTheDocument());
+    expect(screen.getByRole('radio', { name: /닭가슴살/ })).toBeInTheDocument();
   });
 
   it('shows the server message when the key is not configured', async () => {
