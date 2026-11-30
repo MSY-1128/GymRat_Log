@@ -2,12 +2,23 @@ import { useId, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { ApiError } from '../api/client';
 import { useProfile, useSaveProfile } from '../api/hooks';
-import { BMR_METHODS, bmrMethodLabel, type BmrMethod, type Goal, type Profile, type SexForFormula } from '../api/types';
+import {
+  BMR_METHODS,
+  bmrMethodLabel,
+  type BmrMethod,
+  type Goal,
+  type MacroMode,
+  type Profile,
+  type SexForFormula,
+} from '../api/types';
 import { Field } from '../components/Field';
 import { ErrorState, Loading, errorMessage } from '../components/QueryState';
 import { formatShortDate } from '../lib/date';
 import { formatGram, formatKcal } from '../lib/format';
+import { DIARY_COLUMNS, HIGHLIGHTS, useDisplayPrefs, type DiaryColumn } from '../lib/prefs';
+import { setTheme, useTheme, type ThemeChoice } from '../lib/theme';
 import ui from '../styles/ui.module.css';
+import styles from './SettingsPage.module.css';
 
 const ACTIVITY = [
   { value: 1.2, label: '1.2 · 거의 움직이지 않음 (주로 앉아서 생활)' },
@@ -89,6 +100,29 @@ export function SettingsPage() {
                     </div>
                   </dl>
                 )}
+                <dl className={`${ui.list} ${ui.spaced}`} aria-label="하루 영양소 목표">
+                  <div className={ui.item}>
+                    <dt>
+                      단백질
+                      <span className={ui.itemMeta}>
+                        {profile.data.macroTargets.proteinBasis === 'LEAN_MASS' ? ' · 제지방 기준' : ' · 체중 × 1.6g'}
+                      </span>
+                    </dt>
+                    <dd className={ui.itemKcal}>{formatKcal(profile.data.macroTargets.proteinG)} g</dd>
+                  </div>
+                  <div className={ui.item}>
+                    <dt>탄수화물</dt>
+                    <dd className={ui.itemKcal} data-testid="carbs-target">
+                      {profile.data.macroTargets.carbsG == null ? '섭취 목표 필요' : `${formatKcal(profile.data.macroTargets.carbsG)} g`}
+                    </dd>
+                  </div>
+                  <div className={ui.item}>
+                    <dt>지방</dt>
+                    <dd className={ui.itemKcal} data-testid="fat-target">
+                      {profile.data.macroTargets.fatG == null ? '섭취 목표 필요' : `${formatKcal(profile.data.macroTargets.fatG)} g`}
+                    </dd>
+                  </div>
+                </dl>
                 {(profile.data.leanMassKg != null || profile.data.proteinGPerKgLean != null) && (
                   <dl className={`${ui.list} ${ui.spaced}`}>
                     {profile.data.leanMassKg != null && (
@@ -139,6 +173,7 @@ export function SettingsPage() {
           </section>
         </div>
       )}
+      <DisplaySettings />
     </div>
   );
 }
@@ -154,6 +189,10 @@ function ProfileForm({ profile }: { profile: Profile | null }) {
   const [target, setTarget] = useState(profile?.dailyTargetKcal != null ? String(profile.dailyTargetKcal) : '');
   const [bmrMethod, setBmrMethod] = useState<BmrMethod>(profile?.bmrMethod ?? 'FORMULA');
   const [protein, setProtein] = useState(profile?.proteinGPerKgLean != null ? String(profile.proteinGPerKgLean) : '');
+  const [macroMode, setMacroMode] = useState<MacroMode>(profile?.macroMode ?? 'RATIO');
+  const [fatPct, setFatPct] = useState(String(profile?.fatPct ?? 25));
+  const [carbsG, setCarbsG] = useState(profile?.carbsTargetG != null ? String(profile.carbsTargetG) : '');
+  const [fatG, setFatG] = useState(profile?.fatTargetG != null ? String(profile.fatTargetG) : '');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState('');
   const factorId = useId();
@@ -174,6 +213,14 @@ function ProfileForm({ profile }: { profile: Profile | null }) {
       errs.dailyTargetKcal = '1~10000 사이 정수로 입력하거나 비워 두세요.';
     const p = n(protein);
     if (protein.trim() !== '' && !(p >= 0.8 && p <= 3)) errs.proteinGPerKgLean = '0.8~3.0 사이로 입력하거나 비워 두세요.';
+    const fp = n(fatPct);
+    const cg = n(carbsG);
+    const fg = n(fatG);
+    if (macroMode === 'RATIO' && !(Number.isInteger(fp) && fp >= 15 && fp <= 40)) errs.fatPct = '15~40 사이 정수로 입력해 주세요.';
+    if (macroMode === 'FIXED') {
+      if (!(Number.isInteger(cg) && cg >= 0 && cg <= 1500)) errs.carbsTargetG = '0~1500 사이 정수로 입력해 주세요.';
+      if (!(Number.isInteger(fg) && fg >= 0 && fg <= 500)) errs.fatTargetG = '0~500 사이 정수로 입력해 주세요.';
+    }
     setErrors(errs);
     if (Object.keys(errs).length) return;
 
@@ -188,6 +235,10 @@ function ProfileForm({ profile }: { profile: Profile | null }) {
         dailyTargetKcal: target.trim() === '' ? null : t,
         bmrMethod,
         proteinGPerKgLean: protein.trim() === '' ? null : Math.round(p * 10) / 10,
+        macroMode,
+        fatPct: macroMode === 'RATIO' ? fp : (profile?.fatPct ?? 25),
+        carbsTargetG: macroMode === 'FIXED' ? cg : null,
+        fatTargetG: macroMode === 'FIXED' ? fg : null,
       },
       {
         onSuccess: () => setStatus('프로필을 저장했어요.'),
@@ -271,8 +322,61 @@ function ProfileForm({ profile }: { profile: Profile | null }) {
         onChange={(e) => setProtein(e.target.value)}
         error={errors.proteinGPerKgLean}
         placeholder="미설정"
-        hint="0.8~3.0. 체지방률을 기록해야 목표 g이 계산돼요."
+        hint="0.8~3.0. 체지방률을 기록해야 목표 g이 계산돼요. 없으면 체중 1kg당 1.6g으로 목표 막대를 그려요."
       />
+
+      <fieldset className={ui.fieldset}>
+        <legend>탄수화물·지방 목표</legend>
+        <div className={ui.choices}>
+          {(
+            [
+              ['RATIO', '열량 목표를 비율로 나누기'],
+              ['FIXED', '고정 g'],
+            ] as [MacroMode, string][]
+          ).map(([v, label]) => (
+            <label key={v} className={ui.choice}>
+              <input type="radio" name="macroMode" value={v} checked={macroMode === v} onChange={() => setMacroMode(v)} />
+              {label}
+            </label>
+          ))}
+        </div>
+        {macroMode === 'RATIO' ? (
+          <Field
+            label="지방 비율 (섭취 목표 열량의 %)"
+            type="number"
+            inputMode="numeric"
+            min={15}
+            max={40}
+            value={fatPct}
+            onChange={(e) => setFatPct(e.target.value)}
+            error={errors.fatPct}
+            hint="15~40(성인 권장 20~35%). 탄수화물 = 섭취 목표 − 단백질 − 지방. 섭취 목표를 입력해야 계산돼요."
+          />
+        ) : (
+          <div className={ui.row}>
+            <Field
+              label="탄수화물 목표 (g)"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={1500}
+              value={carbsG}
+              onChange={(e) => setCarbsG(e.target.value)}
+              error={errors.carbsTargetG}
+            />
+            <Field
+              label="지방 목표 (g)"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={500}
+              value={fatG}
+              onChange={(e) => setFatG(e.target.value)}
+              error={errors.fatTargetG}
+            />
+          </div>
+        )}
+      </fieldset>
 
       {save.isError && !(save.error instanceof ApiError && Object.keys(save.error.fieldErrors).length) && (
         <p className={ui.formError} role="alert">
@@ -288,5 +392,108 @@ function ProfileForm({ profile }: { profile: Profile | null }) {
         {status}
       </p>
     </form>
+  );
+}
+
+const THEMES: { value: ThemeChoice; label: string }[] = [
+  { value: 'system', label: '시스템' },
+  { value: 'light', label: '라이트' },
+  { value: 'dark', label: '다크' },
+];
+
+/** 화면 표시: 이 브라우저에만 저장돼요. */
+function DisplaySettings() {
+  const [prefs, setPrefs] = useDisplayPrefs();
+  const theme = useTheme();
+  const columnId = useId();
+
+  return (
+    <section className={ui.card} aria-labelledby="display-title">
+      <h2 id="display-title" className={ui.cardTitle}>
+        화면 표시
+      </h2>
+      <div className={ui.form}>
+        <div className={styles.switchRow}>
+          <span id="show-energy-label">오늘 화면에 에너지 요약(링 3개) 표시</span>
+          <button
+            type="button"
+            role="switch"
+            className={ui.switch}
+            aria-checked={prefs.showEnergy}
+            aria-labelledby="show-energy-label"
+            onClick={() => setPrefs({ showEnergy: !prefs.showEnergy })}
+          />
+        </div>
+
+        <fieldset className={ui.fieldset}>
+          <legend>세 번째 링</legend>
+          <div className={ui.choices}>
+            {(
+              [
+                ['TARGET', '목표 대비 남음'],
+                ['BALANCE', '밸런스(소모 추정 − 섭취)'],
+              ] as const
+            ).map(([v, label]) => (
+              <label key={v} className={ui.choice}>
+                <input type="radio" name="ringMode" checked={prefs.ringMode === v} onChange={() => setPrefs({ ringMode: v })} />
+                {label}
+              </label>
+            ))}
+          </div>
+          <p className={ui.hint}>밸런스는 추정치예요. 기본값(목표 대비)은 운동 소모를 목표에 더하지 않아요.</p>
+        </fieldset>
+
+        <div className={ui.field}>
+          <label htmlFor={columnId}>다이어리 숫자 열</label>
+          <select
+            id={columnId}
+            className={ui.input}
+            value={prefs.diaryColumn}
+            onChange={(e) => setPrefs({ diaryColumn: e.target.value as DiaryColumn })}
+          >
+            {DIARY_COLUMNS.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <fieldset className={ui.fieldset}>
+          <legend>강조 목표 (목표 막대 아래에 고정)</legend>
+          <div className={ui.choices}>
+            {HIGHLIGHTS.map((h) => (
+              <label key={h.value} className={ui.choice}>
+                <input
+                  type="checkbox"
+                  checked={prefs.highlights.includes(h.value)}
+                  onChange={(e) =>
+                    setPrefs({
+                      highlights: e.target.checked
+                        ? [...prefs.highlights, h.value]
+                        : prefs.highlights.filter((x) => x !== h.value),
+                    })
+                  }
+                />
+                {h.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset className={ui.fieldset}>
+          <legend>테마</legend>
+          <div className={ui.choices}>
+            {THEMES.map((t) => (
+              <label key={t.value} className={ui.choice}>
+                <input type="radio" name="theme" checked={theme.choice === t.value} onChange={() => setTheme(t.value)} />
+                {t.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <p className={ui.hint}>화면 표시 설정은 이 브라우저에만 저장돼요.</p>
+      </div>
+    </section>
   );
 }

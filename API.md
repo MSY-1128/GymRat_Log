@@ -41,11 +41,18 @@
   - `dailyTargetKcal`: null 또는 1~10000
   - `bmrMethod`: `FORMULA`·`BODY_FAT`·`MEASURED`. null이면 FORMULA
   - `proteinGPerKgLean`: null 또는 0.8~3.0
+  - `macroMode`: `RATIO`(열량 목표를 비율로 나눔)·`FIXED`(고정 g). null이면 RATIO
+  - `fatPct`: RATIO에서 지방 열량 비율. 15~40, null이면 25
+  - `carbsTargetG`(0~1500)·`fatTargetG`(0~500): FIXED에서 둘 다 필수. 없으면 400 `fieldErrors`
 - **결과**
-  - 입력값 전부
+  - 입력값 전부(`carbsTargetG`·`fatTargetG`는 FIXED일 때만 값이 있다)
   - `bmrAppliedMethod`: 실제로 쓴 방식. 필요한 측정값이 없으면 FORMULA
   - `bmrMeasuredOn`, `bmrKcal`, `tdeeKcal`
   - `leanMassKg`, `leanMassMeasuredOn`, `proteinTargetG`
+  - `macroTargets`: 하루 목표 `{kcal, proteinG, proteinBasis, carbsG, fatG, mode, fatPct}`(g, 정수)
+    - 단백질: `proteinTargetG`가 있으면 그 값(`LEAN_MASS`), 없으면 체중 × 1.6g(`BODY_WEIGHT`, ISSN 권장 1.4~2.0g/kg의 중간)
+    - RATIO: 지방 = 섭취 목표 × `fatPct`% ÷ 9, 탄수화물 = (섭취 목표 − 단백질 × 4 − 지방 × 9) ÷ 4(0 미만이면 0). 섭취 목표가 없으면 둘 다 null
+    - FIXED: 정한 g 그대로
 - **BMR 계산 방식**
   - FORMULA: Mifflin-St Jeor
   - BODY_FAT: Katch-McArdle, 370 + 21.6 × 제지방량. 최근 체지방률 측정을 쓴다
@@ -55,7 +62,10 @@
 
 | Method | Path | 입력 또는 결과 |
 |---|---|---|
-| GET | /foods?q=&page=0&size=20 | `{items, page, size, totalElements}`. 내 음식 + 공용(샘플·식약처) 음식 |
+| GET | /foods?q=&page=0&size=20&favorites=false&sort=NAME | `{items, page, size, totalElements}`. 내 음식 + 공용(샘플·식약처) 음식. `favorites=true`면 즐겨찾기만, `sort`: `NAME`(가나다)·`NAME_DESC`(역순). 각 음식에 `favorite`(이 사용자의 ★ 여부) |
+| GET | /foods/recent?limit=20&sort=RECENT | 최근에 기록한 음식 `[{food, lastGrams, lastMealType, lastEatenOn, timesEaten}]`. 최근 기록 500건 안에서 음식별로 묶는다. `sort`: `RECENT`(최근 먹은 순)·`FREQUENT`(자주 먹은 순), `limit` 1~50. 내 목록에서 지운 음식은 뺀다 |
+| PUT | /foods/{id}/favorite | 즐겨찾기 켜기. 결과는 음식(`favorite: true`). 지웠던 음식이면 목록에 되살린다 |
+| DELETE | /foods/{id}/favorite | 즐겨찾기 끄기 |
 | POST | /foods | `name`, `kcal`, `carbsG`, `proteinG`, `fatG`(100g 기준), `servingGrams`(nullable), 선택 `sugarsG`(0~100), `sodiumMg`(0~40000), `saturatedFatG`(0~100) |
 | GET | /foods/external?q=&page=0&kind=GENERIC&maker= | 식약처 식품영양성분DB 검색. `kind`: `ALL`·`GENERIC`(일반 음식)·`BRAND`(외식·브랜드 메뉴), `maker`: 브랜드명 |
 | GET | /foods/barcode/{code} | 식품안전나라 바코드 조회. `{barcode, product, match, items}` |
@@ -88,6 +98,7 @@
 | POST | /meals | `date`, `mealType`(`BREAKFAST`·`LUNCH`·`DINNER`·`SNACK`), `foodId`, `grams`(0 초과 5000 이하) |
 | PUT | /meals/{id} | POST와 같음 |
 | DELETE | /meals/{id} | 204 |
+| POST | /meals/copy | `ids`(1~100개), `date`, `mealType`(null이면 원래 끼니). 201, 만든 기록 배열. 원래 기록의 영양 snapshot을 그대로 복사한다. 내 기록이 아닌 ID가 있으면 404이고 아무것도 만들지 않는다 |
 
 - 응답 필드: `id`, `date`, `mealType`, `foodId`, `grams`, `foodNameSnapshot`, `calculatedKcal`, `carbsG`, `proteinG`, `fatG`, `sugarsG`, `sodiumMg`, `saturatedFatG`(섭취량 기준, 음식에 정보가 없으면 `null`). 세 값도 기록 당시 값으로 snapshot한다
 

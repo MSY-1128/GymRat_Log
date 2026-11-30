@@ -13,6 +13,21 @@ export interface User {
   username: string;
 }
 
+/** 탄수화물·지방 목표 방식: 열량 목표를 비율로 나눔 · 고정 g */
+export type MacroMode = 'RATIO' | 'FIXED';
+
+/** 하루 영양소 목표(g). 모르면 null */
+export interface MacroTargets {
+  kcal: number | null;
+  proteinG: number;
+  /** LEAN_MASS: 제지방 1kg당 목표 · BODY_WEIGHT: 제지방량이 없어 체중 × 1.6g */
+  proteinBasis: 'LEAN_MASS' | 'BODY_WEIGHT';
+  carbsG: number | null;
+  fatG: number | null;
+  mode: MacroMode;
+  fatPct: number;
+}
+
 export interface Credentials {
   username: string;
   password: string;
@@ -41,6 +56,14 @@ export interface Profile {
   proteinGPerKgLean: number | null;
   proteinTargetG: number | null;
   updatedAt: string;
+  macroMode: MacroMode;
+  /** RATIO에서 지방 열량 비율(%) */
+  fatPct: number;
+  /** FIXED에서 정한 값(RATIO면 null) */
+  carbsTargetG: number | null;
+  fatTargetG: number | null;
+  /** 계산된 하루 목표 */
+  macroTargets: MacroTargets;
 }
 
 export interface ProfileInput {
@@ -53,6 +76,10 @@ export interface ProfileInput {
   dailyTargetKcal: number | null;
   bmrMethod: BmrMethod;
   proteinGPerKgLean: number | null;
+  macroMode?: MacroMode;
+  fatPct?: number | null;
+  carbsTargetG?: number | null;
+  fatTargetG?: number | null;
 }
 
 export interface Food {
@@ -70,9 +97,23 @@ export interface Food {
   sugarsG: number | null;
   sodiumMg: number | null;
   saturatedFatG: number | null;
+  /** 이 사용자가 즐겨찾기(★)했는지 */
+  favorite?: boolean;
 }
 
-/** 식약처 식품영양성분DB 검색 결과(서버가 100g 기준으로 정규화). */
+/** 최근에 기록한 음식(다시 기록할 때 마지막 양을 기본으로) */
+export interface RecentFood {
+  food: Food;
+  lastGrams: number;
+  lastMealType: MealType;
+  lastEatenOn: string;
+  timesEaten: number;
+}
+
+export type RecentSort = 'RECENT' | 'FREQUENT';
+export type FoodSort = 'NAME' | 'NAME_DESC';
+
+/** 식약처 식품영양성분DB 검색 결과)(서버가 100g 기준으로 정규화). */
 export interface ExternalFood {
   externalCode: string;
   name: string;

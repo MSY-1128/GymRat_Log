@@ -47,6 +47,23 @@ public record ProfileRequest(
         @DecimalMin(value = "0.8", message = "0.8 이상이어야 합니다.")
         @DecimalMax(value = "3.0", message = "3.0 이하여야 합니다.")
         @Digits(integer = 1, fraction = 1, message = "소수 첫째 자리까지 입력해 주세요.")
-        BigDecimal proteinGPerKgLean
+        BigDecimal proteinGPerKgLean,
+
+        /** 생략하면 RATIO */
+        MacroMode macroMode,
+
+        /** RATIO에서 지방 열량 비율(%). 생략하면 25 */
+        @Min(value = 15, message = "15 이상이어야 합니다.")
+        @Max(value = 40, message = "40 이하여야 합니다.")
+        Integer fatPct,
+
+        /** FIXED에서 필수 */
+        @Min(value = 0, message = "0 이상이어야 합니다.")
+        @Max(value = 1500, message = "1500 이하여야 합니다.")
+        Integer carbsTargetG,
+
+        @Min(value = 0, message = "0 이상이어야 합니다.")
+        @Max(value = 500, message = "500 이하여야 합니다.")
+        Integer fatTargetG
 ) {
 }

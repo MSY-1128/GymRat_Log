@@ -32,50 +32,64 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12.5px;
+  font-size: var(--fs-micro);
   font-weight: 650;
   padding: 2px 9px;
-  border-radius: 999px;
-  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
 }
 
 /* 상태 색: 글자에는 잉크 색, 막대에는 같은 색을 채운다 */
-.ok {
-  color: var(--accent-ink);
+/* 상태 칩: 아이콘 + 글자 + soft 배경 */
+.status.ok {
+  background: var(--ok-soft);
+  color: var(--ok);
 }
 
-.near {
+.status.near {
+  background: var(--near-soft);
   color: var(--warning-ink);
 }
 
-.over {
+.status.over {
+  background: var(--over-soft);
   color: var(--danger);
 }
 
-.none {
-  color: var(--text-faint);
+.status.none {
+  background: var(--surface-3);
+  color: var(--text-muted);
 }
 
 .track {
   position: relative;
   height: 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-3);
 }
 
 .fill {
   position: absolute;
   inset: 0 auto 0 0;
-  border-radius: 999px;
-  background: currentColor;
+  border-radius: var(--radius-pill);
+  background: var(--text-faint);
+  transition: width var(--dur-slow) var(--ease);
 }
 
 .fill.ok {
-  color: var(--accent-strong);
+  background: var(--ok);
 }
 
 .fill.near {
-  color: var(--warning-fill);
+  background: var(--near);
+}
+
+/* 초과: 사선 패턴(색만으로 구분하지 않음) */
+.fill.over {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--over) 0 6px,
+    color-mix(in oklab, var(--over) 70%, var(--surface)) 6px 12px
+  );
 }
 
 /* 상한 위치: 막대보다 위아래로 조금 길게 */
@@ -142,7 +156,7 @@
 .allOk {
   margin: 16px 0 0;
   font-size: 14px;
-  color: var(--accent-ink);
+  color: var(--ok);
   font-weight: 600;
 }
 
@@ -162,19 +176,28 @@
 .adviceItem {
   border-radius: var(--radius-sm);
   padding: 12px 14px;
-  border: 1px solid;
+  border-left: 3px solid;
   display: grid;
   gap: 6px;
 }
 
+/* 초과: over-soft + 빨간 글자, 주의: near-soft + 주의 글자. 왼쪽 3px 보더로 상태 표시 */
 .adviceWarn {
-  background: var(--danger-soft);
-  border-color: var(--danger-border);
+  background: var(--over-soft);
+  border-color: var(--over);
+}
+
+.adviceWarn .adviceMessage {
+  color: var(--danger);
 }
 
 .adviceInfo {
-  background: var(--warning-soft);
-  border-color: var(--warning-border);
+  background: var(--near-soft);
+  border-color: var(--near);
+}
+
+.adviceInfo .adviceMessage {
+  color: var(--warning-ink);
 }
 
 .adviceMessage {
@@ -207,4 +230,12 @@
   color: var(--text-muted);
   display: grid;
   gap: 3px;
+}
+
+.section {
+  margin: 0 0 var(--space-3);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
 }

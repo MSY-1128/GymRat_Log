@@ -1,407 +1,57 @@
-/* ---------- 벤토 그리드 ---------- */
-.bento {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 16px;
-}
-
-/* 링 | 숫자 / 링 | 빠른 기록 버튼 */
-.hero {
-  grid-column: span 8;
-  grid-row: span 2;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto auto;
-  align-content: center;
-  column-gap: 32px;
-  padding: 28px;
-  border-radius: var(--radius-xl);
-  overflow: hidden;
-}
-
-/* 은은한 라임 빛 */
-.hero::before {
-  content: '';
-  position: absolute;
-  inset: auto -20% -60% auto;
-  width: 70%;
-  aspect-ratio: 1;
-  background: radial-gradient(circle, var(--bg-glow), transparent 65%);
-  pointer-events: none;
-}
-
-.stat {
-  grid-column: span 4;
+/* 빠른 추가: + 음식(라임) · + 운동 · + 체성분 */
+.quick {
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 6px;
-  animation-delay: 0.05s;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
-.burn {
-  animation-delay: 0.1s;
-}
-
-.macroCard {
-  grid-column: span 7;
-  animation-delay: 0.12s;
-}
-
-.energy {
-  grid-column: span 5;
-  animation-delay: 0.16s;
-}
-
-.lists {
+/* 데스크톱 2열(좌: 요약·목표 / 우: 다이어리), 1024px 미만 1열 */
+.layout {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: var(--space-5);
   align-items: start;
 }
 
-.lists > :nth-child(2) {
-  animation-delay: 0.05s;
-}
-
-/* ---------- 타이포 ---------- */
-.label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text-muted);
-  letter-spacing: -0.01em;
-}
-
-.heroBody {
-  position: relative;
-  min-width: 0;
-  align-self: end;
-}
-
-.heroNumber {
-  font-size: clamp(52px, 8vw, 84px);
-  font-weight: 800;
-  letter-spacing: -0.06em;
-  line-height: 1;
-  margin: 8px 0 8px;
-  font-variant-numeric: tabular-nums;
-}
-
-.statNumber {
-  font-size: clamp(32px, 4.4vw, 42px);
-  font-weight: 800;
-  letter-spacing: -0.05em;
-  line-height: 1.05;
-  margin: 10px 0 6px;
-  font-variant-numeric: tabular-nums;
-}
-
-.unit {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--text-muted);
-  margin-left: 6px;
-}
-
-.over {
-  color: var(--danger);
-}
-
-.caption {
-  margin: 0;
-  font-size: 13px;
-  color: var(--text-muted);
-}
-
-.cardHint {
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--text-faint);
-}
-
-.quick {
-  position: relative;
-  grid-column: 2;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 22px;
-  align-self: start;
-}
-
-.quickPrimary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-}
-
-.quickPrimary:hover:not(:disabled) {
-  background: var(--accent-strong);
-  box-shadow: 0 10px 24px -12px var(--accent-strong);
-}
-
-/* ---------- 진행 링 ---------- */
-.ring {
-  position: relative;
-  grid-row: span 2;
-  align-self: center;
-  width: clamp(148px, 20vw, 196px);
-  aspect-ratio: 1;
-}
-
-.ring > svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.ringTrack {
-  stroke: var(--surface-3);
-}
-
-.ringFill {
-  stroke: var(--accent);
-  transition: stroke-dashoffset 0.9s var(--ease);
-  animation: ringIn 1.1s var(--ease) both;
-}
-
-.ringOver {
-  stroke: var(--danger);
-}
-
-@keyframes ringIn {
-  from {
-    stroke-dashoffset: 327;
-  }
-}
-
-.ringCenter {
-  position: absolute;
-  inset: 0;
+.side,
+.main {
   display: grid;
-  place-items: center;
-  font-size: 26px;
-  font-weight: 800;
-  letter-spacing: -0.04em;
-  color: var(--text);
-  font-variant-numeric: tabular-nums;
+  gap: var(--space-5);
+  min-width: 0;
 }
 
-/* ---------- 영양소 ---------- */
-.stack {
-  display: flex;
-  gap: 3px;
-  height: 14px;
-  border-radius: 999px;
-  overflow: hidden;
-  margin-bottom: 16px;
-}
-
-.seg {
-  flex-basis: 0;
-  min-width: 4px;
-  border-radius: 999px;
-  animation: grow 0.8s var(--ease) both;
-  transform-origin: left;
-}
-
-.segEmpty {
-  flex: 1;
-  background: var(--surface-3);
-  border-radius: 999px;
-}
-
-@keyframes grow {
-  from {
-    transform: scaleX(0);
+@media (min-width: 1024px) {
+  .side {
+    position: sticky;
+    top: 84px;
   }
 }
 
-.s1 {
-  background: var(--series-1);
-}
-.s2 {
-  background: var(--series-2);
-}
-.s3 {
-  background: var(--series-3);
+@media (max-width: 1023px) {
+  .layout {
+    grid-template-columns: 1fr;
+    gap: var(--space-4);
+  }
+  .side,
+  .main {
+    gap: var(--space-4);
+  }
 }
 
-.macroList,
-.kv {
+.energy {
+  overflow: visible;
+}
+
+/* 세 링: 한 줄, 모바일도 3열(링만 작아진다) */
+.rings {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  margin: 0;
+  gap: var(--space-3);
 }
 
-.macroList div,
-.kv div {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 12px 14px;
-  min-width: 0;
-}
-
-.macroList dt,
-.kv dt {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12.5px;
+.note {
+  margin: var(--space-4) 0 0;
+  font-size: var(--fs-micro);
   color: var(--text-muted);
-}
-
-.macroList dd,
-.kv dd {
-  margin: 4px 0 0;
-  font-size: 21px;
-  font-weight: 750;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.kv dd span {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.share {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.kv {
-  grid-template-columns: 1fr;
-}
-
-/* ---------- 반응형 ---------- */
-@media (max-width: 980px) {
-  .hero {
-    grid-column: span 12;
-    grid-row: auto;
-  }
-  .stat {
-    grid-column: span 6;
-  }
-  .macroCard,
-  .energy {
-    grid-column: span 12;
-  }
-  .kv {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 760px) {
-  .lists {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 560px) {
-  /* 모바일: 작은 링 옆에 숫자, 아래 한 줄에 버튼 두 개 */
-  .hero {
-    column-gap: 18px;
-    padding: 22px;
-  }
-  .ring {
-    grid-row: 1;
-    width: 92px;
-  }
-  .ringCenter {
-    font-size: 18px;
-  }
-  .heroBody {
-    align-self: center;
-  }
-  .heroNumber {
-    font-size: 48px;
-    margin: 4px 0 4px;
-  }
-  .quick {
-    grid-column: 1 / -1;
-    margin-top: 20px;
-  }
-  .quick a {
-    flex: 1;
-    padding-inline: 10px;
-  }
-  .stat {
-    grid-column: span 12;
-  }
-  .macroList,
-  .kv {
-    grid-template-columns: 1fr;
-  }
-  .macroList div,
-  .kv div {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .macroList dd,
-  .kv dd {
-    margin: 0;
-    font-size: 18px;
-  }
-}
-
-/* 단백질 목표 진행 */
-.goal {
-  margin-top: 16px;
-  display: grid;
-  gap: 8px;
-}
-
-.goalHead {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 14px;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.goalHead strong {
-  color: var(--text);
-  font-weight: 700;
-}
-
-.goalTrack {
-  height: 10px;
-  border-radius: 999px;
-  background: var(--surface-3);
-  overflow: hidden;
-}
-
-.goalFill {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-  background: var(--series-2);
-}
-
-.goalNote {
-  margin: 0;
-  font-size: 13px;
-  color: var(--text-muted);
+  text-align: center;
 }

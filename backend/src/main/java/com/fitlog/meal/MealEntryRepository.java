@@ -1,6 +1,8 @@
 package com.fitlog.meal;
 
 import java.time.LocalDate;
+import java.util.Collection;
+import org.springframework.data.domain.Pageable;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -13,4 +15,8 @@ public interface MealEntryRepository extends JpaRepository<MealEntry, Long> {
     List<MealEntry> findByUserIdAndDateBetweenOrderByDateAscIdAsc(Long userId, LocalDate from, LocalDate to);
 
     Optional<MealEntry> findByIdAndUserId(Long id, Long userId);
+
+    List<MealEntry> findByIdInAndUserId(Collection<Long> ids, Long userId);
+
+    List<MealEntry> findByUserIdOrderByDateDescIdDesc(Long userId, Pageable pageable);
 }

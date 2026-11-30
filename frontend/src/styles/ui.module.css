@@ -16,10 +16,10 @@
 
 .eyebrow {
   margin: 0 0 6px;
-  font-size: 13px;
+  font-size: var(--fs-micro);
   font-weight: 600;
   color: var(--text-muted);
-  letter-spacing: 0;
+  letter-spacing: 0.04em;
 }
 
 .title {
@@ -40,15 +40,28 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 22px;
+  padding: var(--space-6);
   box-shadow: var(--shadow);
   min-width: 0;
   animation: rise 0.45s var(--ease) both;
 }
 
+/* 히어로(에너지 요약) 카드만 살짝 강조 */
+.cardHero {
+  background:
+    radial-gradient(600px 240px at 100% 0%, color-mix(in oklab, var(--accent) 22%, transparent), transparent 70%),
+    var(--surface);
+}
+
+@media (max-width: 560px) {
+  .card {
+    padding: var(--space-4);
+  }
+}
+
 .cardTitle {
-  font-size: 17px;
-  font-weight: 700;
+  font-size: var(--fs-h2);
+  font-weight: 650;
   letter-spacing: -0.02em;
   margin-bottom: 16px;
   display: flex;
@@ -234,20 +247,20 @@ select.input {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 48px;
-  padding: 12px 22px;
-  border-radius: 999px;
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-pill);
   border: 1px solid var(--primary);
   background: var(--primary);
   color: var(--on-primary);
-  font-weight: 700;
-  font-size: 15px;
+  font-weight: 650;
+  font-size: var(--fs-body);
   cursor: pointer;
   text-decoration: none;
   transition:
-    background 0.15s,
-    transform 0.15s var(--ease),
-    box-shadow 0.15s;
+    background var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
 }
 
 .button:hover:not(:disabled) {
@@ -256,7 +269,7 @@ select.input {
 }
 
 .button:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 
 .button:disabled {
@@ -275,6 +288,110 @@ select.input {
 .secondary:hover:not(:disabled) {
   background: var(--surface-2);
   box-shadow: none;
+}
+
+/* 가장 잦은 행동 1개(+ 음식)에만: 라임 그라디언트 */
+.accentButton {
+  composes: button;
+  background: var(--accent-gradient);
+  border-color: var(--accent-strong);
+  color: var(--on-accent);
+}
+
+.accentButton:hover:not(:disabled) {
+  background: var(--accent-gradient);
+  filter: brightness(1.03);
+  box-shadow: 0 10px 24px -12px var(--accent-strong);
+}
+
+/* 세그먼트 토글: 끼니 선택, 섭취/남음, 탭 */
+.segments {
+  display: inline-flex;
+  flex-wrap: wrap;
+  padding: 4px;
+  gap: 2px;
+  background: var(--surface-3);
+  border-radius: var(--radius-pill);
+}
+
+.segment {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.segment:hover {
+  color: var(--text);
+}
+
+.segment input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.segment[aria-pressed="true"],
+.segment[aria-selected="true"],
+.segment:has(input:checked) {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(20, 32, 27, 0.12);
+}
+
+.segment:has(input:focus-visible) {
+  box-shadow: var(--focus);
+}
+
+/* 토글 스위치(role="switch"): 켜짐 = --primary(다크에서는 라임) */
+.switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 44px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease);
+}
+
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(20, 32, 27, 0.25);
+  transition: transform var(--dur) var(--ease-spring);
+}
+
+.switch[aria-checked="true"] {
+  background: var(--primary);
+  box-shadow: none;
+}
+
+.switch[aria-checked="true"]::after {
+  transform: translateX(18px);
 }
 
 .small {
@@ -356,11 +473,11 @@ select.input {
 
 .badge {
   display: inline-block;
-  font-size: 10.5px;
-  font-weight: 700;
+  font-size: var(--fs-micro);
+  font-weight: 600;
   letter-spacing: 0.02em;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-3);
   color: var(--text-muted);
   vertical-align: middle;
@@ -409,4 +526,54 @@ select.input {
 
 .spaced {
   margin-top: 14px;
+}
+
+.badgeAccent {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* 식약처 출처 배지 */
+.badgeMfds {
+  background: var(--primary-soft);
+  color: var(--accent-ink);
+}
+
+/* 상태 칩: 적정·주의·초과(아이콘·글자와 함께) */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-micro);
+  font-weight: 650;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.chipOk {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.chipNear {
+  background: var(--near-soft);
+  color: var(--warning-ink);
+}
+
+.chipOver {
+  background: var(--over-soft);
+  color: var(--danger);
+}
+
+/* 글자 버튼(링크처럼) */
+.linkButton {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }

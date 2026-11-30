@@ -92,6 +92,7 @@ describe('당류·나트륨·포화지방', () => {
     const user = userEvent.setup();
     const { state } = createFakeServer();
     renderWithProviders(<App />, `/meals?date=${DAY}`);
+    await user.click(await screen.findByRole('button', { name: '음식 추가' }));
     await user.click(await screen.findByText('찾는 음식이 없나요? 직접 등록하기'));
     const form = screen.getByRole('form', { name: '음식 직접 등록' });
     await user.type(within(form).getByLabelText(/음식 이름/), '컵라면');

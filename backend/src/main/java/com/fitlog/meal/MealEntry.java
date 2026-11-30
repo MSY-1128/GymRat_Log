@@ -100,6 +100,29 @@ public class MealEntry extends BaseEntity {
         this.saturatedFatPer100Snapshot = limits.saturatedFatG();
     }
 
+    /** 같은 음식·양·영양 snapshot으로 다른 날짜·끼니에 복사한 새 기록(저장 전). */
+    public MealEntry copyTo(LocalDate date, MealType mealType) {
+        MealEntry copy = new MealEntry();
+        copy.userId = userId;
+        copy.date = date;
+        copy.mealType = mealType;
+        copy.grams = grams;
+        copy.food = food;
+        copy.foodNameSnapshot = foodNameSnapshot;
+        copy.kcalPer100Snapshot = kcalPer100Snapshot;
+        copy.carbsPer100Snapshot = carbsPer100Snapshot;
+        copy.proteinPer100Snapshot = proteinPer100Snapshot;
+        copy.fatPer100Snapshot = fatPer100Snapshot;
+        copy.sugarsPer100Snapshot = sugarsPer100Snapshot;
+        copy.sodiumPer100Snapshot = sodiumPer100Snapshot;
+        copy.saturatedFatPer100Snapshot = saturatedFatPer100Snapshot;
+        return copy;
+    }
+
+    public Food getFood() {
+        return food;
+    }
+
     public BigDecimal calculatedKcal() {
         return Calculator.perGrams(kcalPer100Snapshot, grams);
     }

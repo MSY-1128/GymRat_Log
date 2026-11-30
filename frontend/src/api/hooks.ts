@@ -1,11 +1,27 @@
 import { keepPreviousData, type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
-import type { BodyCompositionInput, Credentials, FoodInput, Goal, MealInput, MfdsKind, ProfileInput, User, WorkoutInput } from './types';
+import type {
+  BodyCompositionInput,
+  Credentials,
+  Food,
+  FoodInput,
+  FoodSort,
+  Goal,
+  MealInput,
+  MealType,
+  MfdsKind,
+  ProfileInput,
+  RecentSort,
+  User,
+  WorkoutInput,
+} from './types';
 
 export const keys = {
   me: ['me'] as const,
   profile: ['profile'] as const,
-  foods: (q: string, page: number) => ['foods', q, page] as const,
+  foods: (q: string, page: number, favorites = false, sort: FoodSort = 'NAME', size = 10) =>
+    ['foods', q, page, favorites, sort, size] as const,
+  recentFoods: (sort: RecentSort, limit: number) => ['recent-foods', sort, limit] as const,
   externalFoods: (q: string, page: number, kind: MfdsKind, maker: string) =>
     ['external-foods', q, kind, maker, page] as const,
   barcode: (code: string) => ['barcode', code] as const,
@@ -60,11 +76,25 @@ export function useLogout() {
 
 export const useProfile = () => useQuery({ queryKey: keys.profile, queryFn: api.getProfile });
 
-export const useFoods = (q: string, page: number) =>
+export const useFoods = (
+  q: string,
+  page: number,
+  opts: { favorites?: boolean; sort?: FoodSort; size?: number; enabled?: boolean } = {},
+) =>
   useQuery({
-    queryKey: keys.foods(q, page),
-    queryFn: () => api.searchFoods(q, page),
+    queryKey: keys.foods(q, page, opts.favorites ?? false, opts.sort ?? 'NAME', opts.size ?? 10),
+    queryFn: () => api.searchFoods(q, page, opts.size ?? 10, { favorites: opts.favorites, sort: opts.sort }),
     placeholderData: keepPreviousData,
+    enabled: opts.enabled ?? true,
+  });
+
+/** 최근에 기록한 음식(최근 순 또는 자주 먹은 순). */
+export const useRecentFoods = (sort: RecentSort, limit = 20, enabled = true) =>
+  useQuery({
+    queryKey: keys.recentFoods(sort, limit),
+    queryFn: () => api.recentFoods(limit, sort),
+    placeholderData: keepPreviousData,
+    enabled,
   });
 
 /** 바코드 → 영양성분 후보. 버튼을 누를 때만 조회하고 자동 재시도하지 않는다(외부 API 한도 보호). */
@@ -194,7 +224,7 @@ export function useSaveMeal() {
   return useMutation({
     mutationFn: ({ id, input }: { id?: number; input: MealInput }) =>
       id == null ? api.createMeal(input) : api.updateMeal(id, input),
-    onSuccess: () => invalidate('meals', 'summary', 'stats', 'limits'),
+    onSuccess: () => invalidate('meals', 'summary', 'stats', 'limits', 'recent-foods'),
   });
 }
 
@@ -202,7 +232,7 @@ export function useDeleteMeal() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (id: number) => api.deleteMeal(id),
-    onSuccess: () => invalidate('meals', 'summary', 'stats', 'limits'),
+    onSuccess: () => invalidate('meals', 'summary', 'stats', 'limits', 'recent-foods'),
   });
 }
 
@@ -220,5 +250,24 @@ export function useDeleteWorkout() {
   return useMutation({
     mutationFn: (id: number) => api.deleteWorkout(id),
     onSuccess: () => invalidate('workouts', 'summary', 'stats', 'limits'),
+  });
+}
+
+/** 즐겨찾기(★) 켜기·끄기. 목록 모양이 바뀌므로 음식 목록과 최근 음식을 다시 불러온다. */
+export function useToggleFavorite() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ food, on }: { food: Pick<Food, 'id'>; on: boolean }) => api.setFavorite(food.id, on),
+    onSuccess: () => invalidate('foods', 'recent-foods'),
+  });
+}
+
+/** 고른 기록을 다른 날짜(·끼니)로 복사. mealType이 null이면 원래 끼니. */
+export function useCopyMeals() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ ids, date, mealType }: { ids: number[]; date: string; mealType: MealType | null }) =>
+      api.copyMeals(ids, date, mealType),
+    onSuccess: () => invalidate('meals', 'summary', 'stats', 'limits', 'recent-foods'),
   });
 }

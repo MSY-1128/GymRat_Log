@@ -48,7 +48,48 @@ public class Profile extends BaseEntity {
     @Column(name = "protein_g_per_kg_lean")
     private BigDecimal proteinGPerKgLean;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "macro_mode", nullable = false, length = 10)
+    private MacroMode macroMode = MacroMode.RATIO;
+
+    /** RATIO에서 지방이 차지하는 열량 비율(%) */
+    @Column(name = "fat_pct", nullable = false)
+    private int fatPct = DEFAULT_FAT_PCT;
+
+    /** FIXED에서 쓰는 고정 목표(g) */
+    @Column(name = "carbs_target_g")
+    private Integer carbsTargetG;
+
+    @Column(name = "fat_target_g")
+    private Integer fatTargetG;
+
+    /** 지방 25%: AMDR(성인 지방 20~35%)의 중간쯤, 식단표와 같은 값 */
+    public static final int DEFAULT_FAT_PCT = 25;
+
     protected Profile() {
+    }
+
+    public final void updateMacros(MacroMode mode, Integer fatPct, Integer carbsTargetG, Integer fatTargetG) {
+        this.macroMode = mode == null ? MacroMode.RATIO : mode;
+        this.fatPct = fatPct == null ? DEFAULT_FAT_PCT : fatPct;
+        this.carbsTargetG = this.macroMode == MacroMode.FIXED ? carbsTargetG : null;
+        this.fatTargetG = this.macroMode == MacroMode.FIXED ? fatTargetG : null;
+    }
+
+    public MacroMode getMacroMode() {
+        return macroMode;
+    }
+
+    public int getFatPct() {
+        return fatPct;
+    }
+
+    public Integer getCarbsTargetG() {
+        return carbsTargetG;
+    }
+
+    public Integer getFatTargetG() {
+        return fatTargetG;
     }
 
     public final void updateCalculation(BmrMethod bmrMethod, BigDecimal proteinGPerKgLean) {

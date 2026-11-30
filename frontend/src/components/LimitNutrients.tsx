@@ -42,6 +42,8 @@ export function LimitNutrients({ date }: { date: string }) {
             상한 기준 열량 {formatKcal(guide.data.referenceKcal)}kcal({BASIS[guide.data.referenceBasis]}) · 평균은 최근 7일 중
             기록한 {guide.data.averageDays}일
           </p>
+          {/* 영양소 리포트의 '제한 영양소' 묶음. 식이섬유·비타민 등은 DB에 값이 생기면 묶음을 추가한다 */}
+          <h3 className={styles.section}>제한 영양소 · 상한 대비</h3>
           <ul className={styles.items}>
             {guide.data.items.map((item) => (
               <Meter key={item.nutrient} item={item} />

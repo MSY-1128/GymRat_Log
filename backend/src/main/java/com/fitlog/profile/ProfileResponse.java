@@ -32,7 +32,14 @@ public record ProfileResponse(
         LocalDate leanMassMeasuredOn,
         BigDecimal proteinGPerKgLean,
         BigDecimal proteinTargetG,
-        Instant updatedAt
+        Instant updatedAt,
+        MacroMode macroMode,
+        int fatPct,
+        /* FIXED에서 사용자가 정한 값(RATIO면 null) */
+        Integer carbsTargetG,
+        Integer fatTargetG,
+        /* 계산된 하루 목표 */
+        MacroTargets macroTargets
 ) {
 
     /**
@@ -58,11 +65,13 @@ public record ProfileResponse(
             bmr = Calculator.bmr(p.getWeightKg(), p.getHeightCm(), p.getAge(), p.getSexForFormula());
         }
 
+        BigDecimal proteinTarget = Calculator.proteinTarget(p.getProteinGPerKgLean(), lean);
         return new ProfileResponse(p.getId(), p.getAge(), p.getSexForFormula(), p.getHeightCm(), p.getWeightKg(),
                 p.getActivityFactor(), p.getGoal(), p.getDailyTargetKcal(), p.getBmrMethod(),
                 bmr == null ? null : applied, basis, bmr, Calculator.tdee(bmr, p.getActivityFactor()),
                 lean, latestBodyFat == null ? null : latestBodyFat.getMeasuredOn(),
-                p.getProteinGPerKgLean(), Calculator.proteinTarget(p.getProteinGPerKgLean(), lean),
-                p.getUpdatedAt());
+                p.getProteinGPerKgLean(), proteinTarget,
+                p.getUpdatedAt(), p.getMacroMode(), p.getFatPct(), p.getCarbsTargetG(), p.getFatTargetG(),
+                MacroTargets.of(p, proteinTarget));
     }
 }

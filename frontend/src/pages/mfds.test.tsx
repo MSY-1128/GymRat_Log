@@ -30,9 +30,11 @@ const ext = (over: Partial<ExternalFood>): ExternalFood => ({
   ...over,
 });
 
+/** 음식 추가 창을 열고 식약처 DB 탭으로 간다. */
 async function openMfds(user: ReturnType<typeof userEvent.setup>) {
   renderWithProviders(<App />, `/meals?date=${DAY}`);
-  await user.click(await screen.findByText('식약처 식품영양성분DB에서 찾기'));
+  await user.click(await screen.findByRole('button', { name: '음식 추가' }));
+  await user.click(await screen.findByRole('tab', { name: '식약처 DB' }));
   return screen.getByRole('search', { name: '식약처 식품영양성분DB 검색' });
 }
 
@@ -146,6 +148,7 @@ describe('식약처 DB 연동', () => {
     await waitFor(() => expect(externalCalls()).toHaveLength(2));
 
     // 위쪽 음식 검색 칸의 Enter는 식단을 제출하지 않고 바로 찾는다
+    await user.click(screen.getByRole('tab', { name: '전체' }));
     await user.type(screen.getByLabelText('음식 검색'), '닭가슴{Enter}');
     expect(screen.queryByText('음식을 선택해 주세요.')).not.toBeInTheDocument();
     expect(state.calls.some((c) => c.method === 'POST' && c.path === '/meals')).toBe(false);
@@ -239,8 +242,7 @@ describe('식약처 DB 연동', () => {
       ],
     };
     const user = userEvent.setup();
-    renderWithProviders(<App />, `/meals?date=${DAY}`);
-    await user.click(await screen.findByText('식약처 식품영양성분DB에서 찾기'));
+    await openMfds(user);
     await user.click(screen.getByRole('radio', { name: '바코드' }));
     const form = screen.getByRole('search', { name: '바코드로 찾기' });
 
@@ -270,8 +272,7 @@ describe('식약처 DB 연동', () => {
   it('explains when a barcode is not registered', async () => {
     createFakeServer();
     const user = userEvent.setup();
-    renderWithProviders(<App />, `/meals?date=${DAY}`);
-    await user.click(await screen.findByText('식약처 식품영양성분DB에서 찾기'));
+    await openMfds(user);
     await user.click(screen.getByRole('radio', { name: '바코드' }));
     const form = screen.getByRole('search', { name: '바코드로 찾기' });
 

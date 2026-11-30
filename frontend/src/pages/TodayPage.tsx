@@ -1,22 +1,37 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
-import { useMeals, useProfile, useSummary, useWorkouts } from '../api/hooks';
-import { bmrMethodLabel, mealTypeLabel, type DailySummary } from '../api/types';
+import { useLimitGuide, useMeals, useProfile, useSummary, useWorkouts } from '../api/hooks';
+import type { DailySummary, MealEntry, MealType, Profile } from '../api/types';
+import { AddFoodDialog } from '../components/AddFoodDialog';
 import { DateNav } from '../components/DateNav';
+import { DiaryGroups } from '../components/DiaryGroups';
+import { EnergyRing } from '../components/EnergyRing';
 import { Icon } from '../components/Icon';
-import { Empty, ErrorState, Loading } from '../components/QueryState';
-import { formatAmount, formatGram, formatKcal } from '../lib/format';
+import { LimitNutrients } from '../components/LimitNutrients';
+import { ErrorState, Loading } from '../components/QueryState';
+import { TargetBars } from '../components/TargetBars';
+import { Toast, useToast } from '../components/Toast';
+import { formatKcal } from '../lib/format';
+import { defaultMealType } from '../lib/meal';
+import { useDisplayPrefs } from '../lib/prefs';
 import { useSelectedDate } from '../lib/useSelectedDate';
-import { workoutDetail } from '../lib/workout';
 import ui from '../styles/ui.module.css';
 import styles from './TodayPage.module.css';
 
+/** 오늘(다이어리): 에너지 요약 · 목표 막대 · 끼니별 기록 · 영양소 리포트를 한 화면에. */
 export function TodayPage() {
   const [date, setDate] = useSelectedDate();
   const summary = useSummary(date);
   const profile = useProfile();
   const meals = useMeals(date);
   const workouts = useWorkouts(date);
+  const limits = useLimitGuide(date);
+  const [prefs, setPrefs] = useDisplayPrefs();
+  const toast = useToast();
+  const [dialog, setDialog] = useState<{ mealType: MealType; editing: MealEntry | null } | null>(null);
   const qs = `?date=${date}`;
+
+  const openAdd = (mealType: MealType = defaultMealType()) => setDialog({ mealType, editing: null });
 
   return (
     <div className={ui.page}>
@@ -28,188 +43,84 @@ export function TodayPage() {
         <DateNav date={date} onChange={setDate} />
       </div>
 
+      <div className={styles.quick}>
+        <button type="button" className={ui.accentButton} onClick={() => openAdd()} aria-label="음식 추가">
+          <Icon name="plus" size={18} />
+          음식
+        </button>
+        <Link to={'/workouts' + qs} className={ui.secondary} viewTransition>
+          <Icon name="plus" size={18} />
+          운동
+        </Link>
+        <Link to={'/body' + qs} className={ui.secondary} viewTransition>
+          <Icon name="plus" size={18} />
+          체성분
+        </Link>
+      </div>
+
       {summary.isPending ? (
         <Loading label="요약을 불러오는 중…" />
       ) : summary.isError ? (
         <ErrorState error={summary.error} onRetry={() => summary.refetch()} />
       ) : (
-        <div className={styles.bento}>
-          <section className={`${ui.card} ${styles.hero}`} aria-labelledby="consumed-label">
-            <Ring consumed={summary.data.consumedKcal} target={summary.data.targetKcal} />
-            <div className={styles.heroBody}>
-              <h2 id="consumed-label" className={styles.label}>
-                섭취 칼로리
-              </h2>
-              <p className={styles.heroNumber} data-testid="consumed-kcal">
-                {formatKcal(summary.data.consumedKcal)}
-                <span className={styles.unit}>kcal</span>
-              </p>
-              <p className={styles.caption}>
-                {summary.data.targetKcal == null
-                  ? '이 날 먹은 음식의 합계'
-                  : `목표 ${formatKcal(summary.data.targetKcal)} kcal의 ${percent(summary.data)}%`}
-              </p>
-            </div>
-            <div className={styles.quick}>
-              <Link to={'/meals' + qs} className={`${ui.button} ${styles.quickPrimary}`} viewTransition>
-                <Icon name="plus" size={18} />
-                식단 기록하기
-              </Link>
-              <Link to={'/workouts' + qs} className={ui.secondary} viewTransition>
-                <Icon name="plus" size={18} />
-                운동 기록하기
-              </Link>
-            </div>
-          </section>
-
-          <section className={`${ui.card} ${styles.stat}`} aria-labelledby="remaining-label">
-            <h2 id="remaining-label" className={styles.label}>
-              목표까지 남은 칼로리
-            </h2>
-            {summary.data.remainingKcal == null ? (
-              <>
-                <p className={styles.statNumber}>미설정</p>
-                <p className={styles.caption}>
-                  <Link to={'/settings' + qs}>설정</Link>에서 섭취 목표를 직접 입력해 주세요.
-                </p>
-              </>
-            ) : (
-              <>
-                <p
-                  className={`${styles.statNumber} ${summary.data.remainingKcal < 0 ? styles.over : ''}`}
-                  data-testid="remaining-kcal"
-                >
-                  {formatKcal(summary.data.remainingKcal)}
-                  <span className={styles.unit}>kcal</span>
-                </p>
-                <p className={styles.caption}>
-                  목표 {formatKcal(summary.data.targetKcal)} kcal
-                  {summary.data.remainingKcal < 0 && ' · 목표를 넘었어요'}
-                </p>
-              </>
+        <div className={styles.layout}>
+          <div className={styles.side}>
+            {prefs.showEnergy && (
+              <EnergySummary
+                summary={summary.data}
+                profile={profile.data ?? null}
+                profileLoaded={profile.isSuccess}
+                mode={prefs.ringMode}
+                settingsHref={'/settings' + qs}
+              />
             )}
-          </section>
+            <TargetBars
+              summary={summary.data}
+              profile={profile.data ?? null}
+              meals={meals.data ?? []}
+              limits={limits.data?.items ?? []}
+              highlights={prefs.highlights}
+              settingsHref={'/settings' + qs}
+            />
+          </div>
 
-          <section className={`${ui.card} ${styles.stat} ${styles.burn}`} aria-labelledby="burn-label">
-            <h2 id="burn-label" className={styles.label}>
-              <Icon name="flame" size={16} />
-              운동 소모 추정
-            </h2>
-            <p className={styles.statNumber}>
-              {formatKcal(summary.data.exerciseKcal)}
-              <span className={styles.unit}>kcal</span>
-            </p>
-            <p className={styles.caption}>{summary.data.exerciseMinutes}분 · 휴식 대사 포함 · 목표에 자동 가산 안 함</p>
-          </section>
-
-          <section className={`${ui.card} ${styles.macroCard}`} aria-labelledby="macro-label">
-            <h2 id="macro-label" className={ui.cardTitle}>
-              영양소
-              <span className={styles.cardHint}>칼로리 비중</span>
-            </h2>
-            <Macros summary={summary.data} />
-            {profile.data?.proteinTargetG != null && (
-              <ProteinGoal eaten={summary.data.proteinG} target={profile.data.proteinTargetG} />
-            )}
-          </section>
-
-          {profile.isSuccess && (
-            <section className={`${ui.card} ${styles.energy}`} aria-labelledby="energy-label">
-              <h2 id="energy-label" className={ui.cardTitle}>
-                에너지 추정
+          <div className={styles.main}>
+            <section className={ui.card} aria-labelledby="diary-title">
+              <h2 id="diary-title" className={ui.cardTitle}>
+                다이어리
               </h2>
-              {profile.data == null ? (
-                <p className={ui.notice}>
-                  프로필이 아직 없어요. <Link to={'/settings' + qs}>설정</Link>에서 저장하면 기초대사량(BMR)과 활동
-                  대사량(TDEE) 추정치를 볼 수 있고, 운동 기록도 할 수 있어요.
-                </p>
-              ) : profile.data.bmrKcal == null ? (
-                <p className={ui.info}>계산식용 성별을 선택하지 않아 BMR/TDEE를 계산하지 않았어요.</p>
+              {meals.isPending || workouts.isPending ? (
+                <Loading />
+              ) : meals.isError ? (
+                <ErrorState error={meals.error} onRetry={() => meals.refetch()} />
               ) : (
-                <dl className={styles.kv}>
-                  <div>
-                    <dt>BMR · {bmrMethodLabel(profile.data.bmrAppliedMethod ?? 'FORMULA')}</dt>
-                    <dd>
-                      {formatKcal(profile.data.bmrKcal)} <span>kcal</span>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>TDEE · 활동 포함</dt>
-                    <dd>
-                      {formatKcal(profile.data.tdeeKcal)} <span>kcal</span>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>현재 체중</dt>
-                    <dd>
-                      {formatAmount(profile.data.weightKg)} <span>kg</span>
-                    </dd>
-                  </div>
-                </dl>
+                <DiaryGroups
+                  date={date}
+                  meals={meals.data}
+                  workouts={workouts.data ?? []}
+                  workoutsHref={'/workouts' + qs}
+                  onAdd={openAdd}
+                  onEdit={(m) => setDialog({ mealType: m.mealType, editing: m })}
+                  column={prefs.diaryColumn}
+                  onColumnChange={(c) => setPrefs({ diaryColumn: c })}
+                  notify={toast.show}
+                />
               )}
             </section>
-          )}
+            <LimitNutrients date={date} />
+          </div>
         </div>
       )}
 
-      <div className={styles.lists}>
-        <section className={ui.card} aria-labelledby="today-meals">
-          <h2 id="today-meals" className={ui.cardTitle}>
-            식단
-            <Link to={'/meals' + qs} className={`${ui.secondary} ${ui.small}`} viewTransition aria-label="식단 전체 보기">
-              전체 보기
-            </Link>
-          </h2>
-          {meals.isPending ? (
-            <Loading />
-          ) : meals.isError ? (
-            <ErrorState error={meals.error} onRetry={() => meals.refetch()} />
-          ) : meals.data.length === 0 ? (
-            <Empty>아직 기록이 없어요.</Empty>
-          ) : (
-            <ul className={ui.list}>
-              {meals.data.map((m) => (
-                <li key={m.id} className={ui.item}>
-                  <div className={ui.itemMain}>
-                    <div className={ui.itemName}>{m.foodNameSnapshot}</div>
-                    <div className={ui.itemMeta}>
-                      {mealTypeLabel(m.mealType)} · {formatAmount(m.grams)}g
-                    </div>
-                  </div>
-                  <span className={ui.itemKcal}>{formatKcal(m.calculatedKcal)} kcal</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-        <section className={ui.card} aria-labelledby="today-workouts">
-          <h2 id="today-workouts" className={ui.cardTitle}>
-            움직임
-            <Link to={'/workouts' + qs} className={`${ui.secondary} ${ui.small}`} viewTransition aria-label="운동 전체 보기">
-              전체 보기
-            </Link>
-          </h2>
-          {workouts.isPending ? (
-            <Loading />
-          ) : workouts.isError ? (
-            <ErrorState error={workouts.error} onRetry={() => workouts.refetch()} />
-          ) : workouts.data.length === 0 ? (
-            <Empty>아직 기록이 없어요.</Empty>
-          ) : (
-            <ul className={ui.list}>
-              {workouts.data.map((w) => (
-                <li key={w.id} className={ui.item}>
-                  <div className={ui.itemMain}>
-                    <div className={ui.itemName}>{w.nameSnapshot}</div>
-                    <div className={ui.itemMeta}>{workoutDetail(w)}</div>
-                  </div>
-                  <span className={ui.itemKcal}>{formatKcal(w.calculatedKcal)} kcal</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
+      <AddFoodDialog
+        open={dialog != null}
+        date={date}
+        mealType={dialog?.mealType ?? 'BREAKFAST'}
+        editing={dialog?.editing ?? null}
+        onClose={() => setDialog(null)}
+        onSaved={(msg) => toast.show(msg)}
+      />
+      <Toast message={toast.message} onClose={toast.close} />
     </div>
   );
 }
@@ -222,107 +133,146 @@ function greeting(): string {
   return '좋은 저녁이에요';
 }
 
-function percent(s: DailySummary): number {
-  return s.targetKcal ? Math.round((s.consumedKcal / s.targetKcal) * 100) : 0;
-}
+/** 섭취 · 소모 추정 · 남음 세 개의 같은 크기 링. */
+function EnergySummary({
+  summary: s,
+  profile,
+  profileLoaded,
+  mode,
+  settingsHref,
+}: {
+  summary: DailySummary;
+  profile: Profile | null;
+  profileLoaded: boolean;
+  mode: 'TARGET' | 'BALANCE';
+  settingsHref: string;
+}) {
+  const target = s.targetKcal;
+  const pct = target ? Math.round((s.consumedKcal / target) * 100) : null;
+  const bmr = profile?.bmrKcal ?? null;
+  const tdee = profile?.tdeeKcal ?? null;
+  // 소모 추정 = TDEE(BMR × 활동계수) + 운동. 프로필이 없으면 운동만
+  const burned = (tdee ?? 0) + s.exerciseKcal;
+  const macroKcal = { carbs: s.carbsG * 4, protein: s.proteinG * 4, fat: s.fatG * 9 };
+  const macroTotal = macroKcal.carbs + macroKcal.protein + macroKcal.fat;
+  const share = (v: number) => (macroTotal > 0 ? `${Math.round((v / macroTotal) * 100)}%` : '–');
 
-/** 목표 대비 섭취 진행 링. 목표가 없으면 빈 링(장식). */
-function Ring({ consumed, target }: { consumed: number; target: number | null }) {
-  const r = 52;
-  const c = 2 * Math.PI * r;
-  const ratio = target && target > 0 ? consumed / target : 0;
-  const shown = Math.min(1, Math.max(0, ratio));
-  const over = ratio > 1;
-  const common = { cx: 64, cy: 64, r, fill: 'none', strokeWidth: 14 } as const;
+  const remaining = s.remainingKcal;
+  const balance = burned - s.consumedKcal;
+
   return (
-    <div className={styles.ring}>
-      <svg
-        viewBox="0 0 128 128"
-        role={target ? 'meter' : undefined}
-        aria-label={target ? '목표 대비 섭취' : undefined}
-        aria-hidden={target ? undefined : true}
-        aria-valuemin={target ? 0 : undefined}
-        aria-valuemax={target ? Math.round(target) : undefined}
-        aria-valuenow={target ? Math.round(consumed) : undefined}
-      >
-        <circle {...common} className={styles.ringTrack} />
-        {target != null && target > 0 && (
-          <circle
-            {...common}
-            className={`${styles.ringFill} ${over ? styles.ringOver : ''}`}
-            strokeLinecap="round"
-            strokeDasharray={c}
-            strokeDashoffset={c * (1 - shown)}
-            transform="rotate(-90 64 64)"
+    <section className={`${ui.card} ${ui.cardHero} ${styles.energy}`} aria-labelledby="energy-title">
+      <h2 id="energy-title" className={ui.cardTitle}>
+        에너지 요약
+      </h2>
+      <div className={styles.rings}>
+        <EnergyRing
+          label="섭취"
+          value={formatKcal(s.consumedKcal)}
+          unit="kcal"
+          tone="accent"
+          ratio={target ? s.consumedKcal / target : null}
+          over={pct != null && pct > 100}
+          caption={target ? `목표 ${formatKcal(target)} kcal의 ${pct}%` : '목표 미설정'}
+          meter={
+            target
+              ? { label: '목표 대비 섭취', now: s.consumedKcal, max: target, text: `${formatKcal(s.consumedKcal)}kcal, 목표의 ${pct}%` }
+              : undefined
+          }
+          details={
+            <dl>
+              <div>
+                <dt>탄수화물</dt>
+                <dd>
+                  {formatKcal(macroKcal.carbs)} kcal · {share(macroKcal.carbs)}
+                </dd>
+              </div>
+              <div>
+                <dt>단백질</dt>
+                <dd>
+                  {formatKcal(macroKcal.protein)} kcal · {share(macroKcal.protein)}
+                </dd>
+              </div>
+              <div>
+                <dt>지방</dt>
+                <dd>
+                  {formatKcal(macroKcal.fat)} kcal · {share(macroKcal.fat)}
+                </dd>
+              </div>
+            </dl>
+          }
+          testId="consumed-kcal"
+        />
+        <EnergyRing
+          label="소모 추정"
+          value={formatKcal(burned)}
+          unit="kcal"
+          tone="burn"
+          ratio={burned > 0 ? 1 : null}
+          caption={tdee != null ? `운동 ${formatKcal(s.exerciseKcal)} kcal 포함` : `운동 ${s.exerciseMinutes}분만`}
+          details={
+            <dl>
+              <div>
+                <dt>기초대사(BMR)</dt>
+                <dd>{bmr != null ? `${formatKcal(bmr)} kcal` : '—'}</dd>
+              </div>
+              <div>
+                <dt>일상 활동</dt>
+                <dd>{bmr != null && tdee != null ? `${formatKcal(tdee - bmr)} kcal` : '—'}</dd>
+              </div>
+              <div>
+                <dt>운동 {s.exerciseMinutes}분</dt>
+                <dd>{formatKcal(s.exerciseKcal)} kcal</dd>
+              </div>
+            </dl>
+          }
+          testId="burned-kcal"
+        />
+        {mode === 'BALANCE' ? (
+          <EnergyRing
+            label="밸런스"
+            value={formatKcal(balance)}
+            unit="kcal"
+            tone="primary"
+            ratio={burned > 0 ? Math.min(1, s.consumedKcal / burned) : null}
+            caption={balance >= 0 ? '소모 추정이 더 많아요' : '섭취가 더 많아요'}
+            testId="balance-kcal"
+          />
+        ) : remaining == null ? (
+          <EnergyRing
+            label="남음"
+            value="미설정"
+            tone="primary"
+            ratio={null}
+            caption={
+              <>
+                <Link to={settingsHref}>설정</Link>에서 섭취 목표를 입력해 주세요
+              </>
+            }
+          />
+        ) : (
+          <EnergyRing
+            label="남음"
+            value={<span data-testid="remaining-kcal">{formatKcal(remaining)}</span>}
+            unit="kcal"
+            tone="primary"
+            ratio={target ? Math.max(0, remaining) / target : null}
+            over={remaining < 0}
+            caption={`목표 ${formatKcal(target)} kcal${remaining < 0 ? ' · 목표를 넘었어요' : ''}`}
           />
         )}
-      </svg>
-      <span className={styles.ringCenter} aria-hidden="true">
-        {target ? `${Math.round(ratio * 100)}%` : <Icon name="bolt" size={26} />}
-      </span>
-    </div>
-  );
-}
-
-/** 단백질 목표(제지방량 기준) 대비 섭취. 수치를 글자로 함께 보여 준다. */
-function ProteinGoal({ eaten, target }: { eaten: number; target: number }) {
-  const ratio = target > 0 ? eaten / target : 0;
-  const left = target - eaten;
-  return (
-    <div className={styles.goal}>
-      <div className={styles.goalHead}>
-        <span>단백질 목표</span>
-        <span data-testid="protein-progress">
-          <strong>{formatKcal(eaten)}</strong> / {formatKcal(target)} g
-        </span>
       </div>
-      <div
-        className={styles.goalTrack}
-        role="meter"
-        aria-label="단백질 목표 대비 섭취"
-        aria-valuemin={0}
-        aria-valuemax={Math.round(target)}
-        aria-valuenow={Math.round(eaten)}
-      >
-        <span className={styles.goalFill} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
-      </div>
-      <p className={styles.goalNote}>{left > 0 ? `${formatKcal(left)} g 더 먹으면 목표예요` : '목표를 채웠어요'}</p>
-    </div>
-  );
-}
-
-/** 탄·단·지 칼로리 비중 막대 + 범례(그램·비율을 글자로 함께 표시). */
-function Macros({ summary }: { summary: DailySummary }) {
-  const parts = [
-    { key: 'carbs', label: '탄수화물', g: summary.carbsG, kcal: summary.carbsG * 4, cls: styles.s1 },
-    { key: 'protein', label: '단백질', g: summary.proteinG, kcal: summary.proteinG * 4, cls: styles.s2 },
-    { key: 'fat', label: '지방', g: summary.fatG, kcal: summary.fatG * 9, cls: styles.s3 },
-  ];
-  const total = parts.reduce((a, p) => a + p.kcal, 0);
-  return (
-    <>
-      <div className={styles.stack} aria-hidden="true">
-        {total > 0 ? (
-          parts.map((p) => (
-            <span key={p.key} className={`${styles.seg} ${p.cls}`} style={{ flexGrow: p.kcal }} />
-          ))
-        ) : (
-          <span className={styles.segEmpty} />
-        )}
-      </div>
-      <dl className={styles.macroList}>
-        {parts.map((p) => (
-          <div key={p.key}>
-            <dt>
-              <span className={`${styles.dot} ${p.cls}`} aria-hidden="true" />
-              {p.label}
-            </dt>
-            <dd>
-              {formatGram(p.g)} g<span className={styles.share}>{total > 0 ? `${Math.round((p.kcal / total) * 100)}%` : '–'}</span>
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </>
+      <p className={styles.note}>
+        {mode === 'BALANCE'
+          ? '밸런스 = 소모 추정 − 섭취. 소모는 추정치예요.'
+          : '운동 소모는 섭취 목표에 자동으로 더하지 않아요. 소모는 추정치예요.'}
+      </p>
+      {profileLoaded && profile == null && (
+        <p className={ui.notice}>
+          프로필이 아직 없어요. <Link to={settingsHref}>설정</Link>에서 저장하면 기초대사량(BMR)과 활동 대사량(TDEE)
+          추정치를 볼 수 있고, 운동 기록도 할 수 있어요.
+        </p>
+      )}
+    </section>
   );
 }

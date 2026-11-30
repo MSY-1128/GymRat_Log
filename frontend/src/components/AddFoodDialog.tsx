@@ -1,0 +1,579 @@
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { ApiError } from '../api/client';
+import { useFoods, useRecentFoods, useSaveMeal, useToggleFavorite } from '../api/hooks';
+import {
+  MEAL_TYPES,
+  type Food,
+  type FoodSort,
+  type MealEntry,
+  type MealType,
+  type RecentSort,
+} from '../api/types';
+import { formatShortDate } from '../lib/date';
+import { onEnter } from '../lib/enterKey';
+import { formatAmount, formatGram, formatKcal } from '../lib/format';
+import { keepAddingPref } from '../lib/prefs';
+import { useDebounced } from '../lib/useDebounced';
+import ui from '../styles/ui.module.css';
+import { CustomFoodForm } from './CustomFoodForm';
+import { ExternalFoodSearch } from './ExternalFoodSearch';
+import { formatLimit } from './LimitNutrients';
+import { Empty, ErrorState, Loading, errorMessage } from './QueryState';
+import styles from './AddFoodDialog.module.css';
+
+type Tab = 'recent' | 'favorites' | 'all' | 'mfds';
+type Unit = 'g' | 'serving';
+
+const TABS: { value: Tab; label: string }[] = [
+  { value: 'recent', label: '최근' },
+  { value: 'favorites', label: '즐겨찾기' },
+  { value: 'all', label: '전체' },
+  { value: 'mfds', label: '식약처 DB' },
+];
+
+/** 고른 음식. 수정 중인 기록은 이름만 알 수 있다. */
+type Picked = Pick<Food, 'id' | 'name' | 'servingGrams'> & Partial<Food>;
+
+interface Option {
+  food: Food;
+  /** 최근 탭: 지난번 양·날짜 */
+  last?: { grams: number; on: string; times: number };
+}
+
+const MAX_QUERY = 50;
+const PAGE_SIZE = 20;
+
+/**
+ * 음식 추가 다이얼로그(모바일은 하단 시트).
+ * 검색 전에는 최근 음식이 먼저 보이고, 고르면 같은 창 아래에서 양·단위·끼니를 정해 추가한다.
+ * 키보드: 검색어 입력 → Tab(첫 결과 선택 + 양 칸) → Enter(추가).
+ */
+export function AddFoodDialog(props: {
+  open: boolean;
+  date: string;
+  mealType: MealType;
+  editing: MealEntry | null;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
+  // 열려 있을 때만 그린다(닫으면 상태도 비운다)
+  return props.open ? <ModalShell {...props} key={props.editing?.id ?? 'new'} /> : null;
+}
+
+/** 모달(showModal: 포커스 가두기·Esc·배경 비활성). 닫히면 연 버튼으로 포커스를 돌려준다. */
+function ModalShell({
+  date,
+  mealType: initialMealType,
+  editing,
+  onClose,
+  onSaved,
+}: {
+  date: string;
+  mealType: MealType;
+  editing: MealEntry | null;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    const d = ref.current;
+    const opener = document.activeElement as HTMLElement | null;
+    if (d && !d.open) {
+      if (typeof d.showModal === 'function') d.showModal();
+      else d.setAttribute('open', '');
+      // showModal이 첫 버튼(닫기)으로 포커스를 옮기므로 검색 칸으로 다시 보낸다
+      d.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+    }
+    return () => {
+      if (d?.open && typeof d.close === 'function') d.close();
+      // 열기 전 위치로 포커스 복귀
+      if (opener && opener.isConnected) opener.focus();
+    };
+  }, []);
+
+  return (
+    <dialog
+      ref={ref}
+      className={styles.dialog}
+      aria-labelledby={titleId}
+      onCancel={(e) => {
+        // Esc: 브라우저 기본 닫기 대신 상태로 닫는다
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        // 바깥(배경) 클릭으로 닫기
+        if (e.target === ref.current) onClose();
+      }}
+    >
+      <DialogBody
+        titleId={titleId}
+        date={date}
+        initialMealType={initialMealType}
+        editing={editing}
+        onClose={onClose}
+        onSaved={onSaved}
+      />
+    </dialog>
+  );
+}
+
+function DialogBody({
+  titleId,
+  date,
+  initialMealType,
+  editing,
+  onClose,
+  onSaved,
+}: {
+  titleId: string;
+  date: string;
+  initialMealType: MealType;
+  editing: MealEntry | null;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
+  const save = useSaveMeal();
+  const favorite = useToggleFavorite();
+  const [keepAdding, setKeepAdding] = keepAddingPref.use();
+  const [text, setText] = useState('');
+  const [instant, setInstant] = useState<string | null>(null);
+  const debounced = useDebounced(text.trim(), 250);
+  const q = instant === text.trim() ? instant : debounced;
+  const [tab, setTab] = useState<Tab>('recent');
+  const [recentSort, setRecentSort] = useState<RecentSort>('RECENT');
+  const [nameSort, setNameSort] = useState<FoodSort>('NAME');
+  const [page, setPage] = useState(0);
+  const [food, setFood] = useState<Picked | null>(
+    editing ? { id: editing.foodId, name: editing.foodNameSnapshot, servingGrams: null } : null,
+  );
+  const [mealType, setMealType] = useState<MealType>(editing?.mealType ?? initialMealType);
+  const [amount, setAmount] = useState(editing ? String(editing.grams) : '100');
+  const [unit, setUnit] = useState<Unit>('g');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [status, setStatus] = useState('');
+  const [custom, setCustom] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const amountRef = useRef<HTMLInputElement>(null);
+  const searchId = useId();
+  const sortId = useId();
+  const unitId = useId();
+  const groupName = useId();
+  const mealName = useId();
+  const tabsId = useId();
+
+  const recent = useRecentFoods(recentSort, 20, tab === 'recent');
+  const list = useFoods(q, page, {
+    favorites: tab === 'favorites',
+    sort: nameSort,
+    size: PAGE_SIZE,
+    enabled: tab === 'all' || tab === 'favorites',
+  });
+
+  // 최근 기록이 하나도 없으면 전체 탭으로 시작
+  useEffect(() => {
+    if (tab === 'recent' && recent.isSuccess && recent.data.length === 0 && q === '') setTab('all');
+  }, [tab, recent.isSuccess, recent.data, q]);
+
+  const options: Option[] = useMemo(() => {
+    if (tab === 'recent') {
+      const rows = recent.data ?? [];
+      return rows
+        .filter((r) => q === '' || r.food.name.includes(q))
+        .map((r) => ({ food: r.food, last: { grams: r.lastGrams, on: r.lastEatenOn, times: r.timesEaten } }));
+    }
+    if (tab === 'mfds') return [];
+    return (list.data?.items ?? []).map((f) => ({ food: f }));
+  }, [tab, recent.data, list.data, q]);
+
+  const servingGrams = food?.servingGrams ?? null;
+  const effectiveUnit: Unit = unit === 'serving' && servingGrams != null ? 'serving' : 'g';
+  const n = Number(amount);
+  const grams = Math.round((effectiveUnit === 'serving' && servingGrams != null ? n * servingGrams : n) * 10) / 10;
+
+  /** 고르면 양을 맞춘다: 최근 음식은 지난번 양, 1인분이 있으면 1인분, 아니면 100g */
+  const choose = (f: Picked, last?: Option['last']) => {
+    setFood(f);
+    setErrors((e) => ({ ...e, foodId: '' }));
+    if (last) {
+      setUnit('g');
+      setAmount(String(last.grams));
+    } else if (f.servingGrams != null) {
+      setUnit('serving');
+      setAmount('1');
+    } else {
+      setUnit('g');
+      setAmount('100');
+    }
+  };
+
+  const changeTab = (t: Tab) => {
+    setTab(t);
+    setPage(0);
+  };
+
+  const submit = (e?: FormEvent) => {
+    e?.preventDefault();
+    const errs: Record<string, string> = {};
+    if (!food) errs.foodId = '음식을 선택해 주세요.';
+    if (amount === '' || !Number.isFinite(n) || !(grams > 0)) errs.grams = '0보다 커야 합니다.';
+    else if (grams > 5000) errs.grams = '5000g 이하여야 합니다.';
+    setErrors(errs);
+    setStatus('');
+    if (Object.values(errs).some(Boolean) || !food) return;
+    save.mutate(
+      { id: editing?.id, input: { date, mealType, foodId: food.id, grams } },
+      {
+        onSuccess: () => {
+          const msg = editing ? '식단을 수정했어요.' : '식단을 추가했어요.';
+          if (!editing && keepAdding) {
+            // 계속 추가: 창을 닫지 않고 다음 음식을 고르게 한다
+            setStatus(`'${food.name}' ${formatAmount(grams)}g을 추가했어요. 다음 음식을 골라 주세요.`);
+            setFood(null);
+            setAmount('100');
+            setUnit('g');
+            searchRef.current?.focus();
+            searchRef.current?.select();
+          } else {
+            onSaved(msg);
+            onClose();
+          }
+        },
+        onError: (err) => {
+          if (err instanceof ApiError) setErrors(err.fieldErrors);
+        },
+      },
+    );
+  };
+
+  /** 검색 중 Tab: 첫 결과를 고르고 양 칸으로 */
+  const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    const first = options[0];
+    if (e.key === 'Tab' && !e.shiftKey && text.trim() !== '' && first && tab !== 'mfds') {
+      e.preventDefault();
+      choose(first.food, first.last);
+      amountRef.current?.focus();
+      amountRef.current?.select();
+      return;
+    }
+    onEnter(() => {
+      const value = searchRef.current?.value.trim() ?? '';
+      setInstant(value);
+      setPage(0);
+      if (tab === 'recent' && value !== '' && options.length === 0) changeTab('all');
+    })(e);
+  };
+
+  const loading = tab === 'recent' ? recent.isPending : tab === 'mfds' ? false : list.isPending;
+  const error = tab === 'recent' ? recent.error : list.error;
+  const totalPages =
+    (tab === 'all' || tab === 'favorites') && list.data ? Math.max(1, Math.ceil(list.data.totalElements / list.data.size)) : 1;
+
+  const preview = food && 'kcal' in food && food.kcal != null && grams > 0 ? food : null;
+  const r = grams / 100;
+
+  return (
+    <div className={styles.body}>
+      <div className={styles.searchBar}>
+        <div className={styles.titleRow}>
+          <h2 id={titleId} className={styles.title}>
+            {editing ? '식단 수정' : '음식 추가'}
+          </h2>
+          <button type="button" className={styles.close} onClick={onClose} aria-label="닫기">
+            ×
+          </button>
+        </div>
+        <div className={ui.field}>
+          <label htmlFor={searchId}>음식 검색</label>
+          <input
+            ref={searchRef}
+            id={searchId}
+            data-autofocus
+            type="search"
+            className={ui.input}
+            placeholder="예: 현미밥 · Tab으로 첫 결과 고르기"
+            value={text}
+            maxLength={MAX_QUERY}
+            enterKeyHint="search"
+            onChange={(e) => {
+              setText(e.target.value);
+              setPage(0);
+              // 검색을 시작하면 전체에서 찾는다(최근 탭에서 결과가 없을 때)
+              if (tab === 'recent' && e.target.value.trim() !== '' && (recent.data ?? []).every((x) => !x.food.name.includes(e.target.value.trim()))) {
+                setTab('all');
+              }
+            }}
+            onKeyDown={onSearchKey}
+            aria-invalid={errors.foodId ? true : undefined}
+          />
+        </div>
+        <div className={styles.tabRow}>
+          <div className={ui.segments} role="tablist" aria-label="음식 목록" id={tabsId}>
+            {TABS.map((t) => (
+              <button
+                key={t.value}
+                type="button"
+                role="tab"
+                className={ui.segment}
+                aria-selected={tab === t.value}
+                tabIndex={tab === t.value ? 0 : -1}
+                onClick={() => changeTab(t.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+                  e.preventDefault();
+                  const i = TABS.findIndex((x) => x.value === tab);
+                  const next = TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length];
+                  if (!next) return;
+                  changeTab(next.value);
+                  (e.currentTarget.parentElement?.querySelector(`[data-tab="${next.value}"]`) as HTMLElement | null)?.focus();
+                }}
+                data-tab={t.value}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          {tab !== 'mfds' && (
+            <div className={styles.sort}>
+              <label htmlFor={sortId}>정렬</label>
+              <select
+                id={sortId}
+                className={`${ui.input} ${styles.sortSelect}`}
+                value={tab === 'recent' ? recentSort : nameSort}
+                onChange={(e) =>
+                  tab === 'recent' ? setRecentSort(e.target.value as RecentSort) : setNameSort(e.target.value as FoodSort)
+                }
+              >
+                {tab === 'recent' ? (
+                  <>
+                    <option value="RECENT">최근 먹은 순</option>
+                    <option value="FREQUENT">자주 먹은 순</option>
+                  </>
+                ) : (
+                  <>
+                    <option value="NAME">가나다순</option>
+                    <option value="NAME_DESC">가나다 역순</option>
+                  </>
+                )}
+              </select>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className={styles.results} role="tabpanel" aria-label={TABS.find((t) => t.value === tab)?.label}>
+        {tab === 'mfds' ? (
+          <ExternalFoodSearch
+            onImported={(f) => {
+              choose(f);
+              amountRef.current?.focus();
+            }}
+            onRemoved={(id) => setFood((cur) => (cur?.id === id ? null : cur))}
+          />
+        ) : loading ? (
+          <Loading label="음식을 찾는 중…" />
+        ) : error ? (
+          <ErrorState error={error} onRetry={() => (tab === 'recent' ? recent.refetch() : list.refetch())} />
+        ) : options.length === 0 ? (
+          <Empty>
+            {tab === 'favorites'
+              ? q
+                ? `즐겨찾기에서 '${q}'을(를) 찾지 못했어요.`
+                : '즐겨찾기한 음식이 없어요. 목록의 ☆를 눌러 추가해 보세요.'
+              : tab === 'recent'
+                ? '최근에 기록한 음식이 없어요.'
+                : q
+                  ? `'${q}' 검색 결과가 없어요. 식약처 DB 탭에서 찾거나 직접 등록할 수 있어요.`
+                  : '등록된 음식이 없어요.'}
+          </Empty>
+        ) : (
+          <fieldset className={styles.options}>
+            <legend className="visually-hidden">음식 선택 (100g 기준)</legend>
+            {options.map(({ food: f, last }) => (
+              <div key={f.id} className={styles.option} data-selected={food?.id === f.id || undefined}>
+                <label className={styles.optionLabel}>
+                  <input
+                    type="radio"
+                    name={groupName}
+                    value={f.id}
+                    checked={food?.id === f.id}
+                    onChange={() => choose(f, last)}
+                  />
+                  <span className={styles.optionName}>
+                    {f.name}
+                    {f.source === 'DEMO' && <span className={ui.badge}>DEMO</span>}
+                    {f.source === 'MFDS' && <span className={`${ui.badge} ${ui.badgeMfds}`}>식약처</span>}
+                  </span>
+                  <span className={`${styles.optionMeta} num`}>
+                    {f.volumeBased ? '100mL≈g' : '100g'} {formatKcal(f.kcal)} kcal
+                    {f.servingGrams != null && ` · 1인분 ${formatAmount(f.servingGrams)}g`}
+                    {last && ` · 지난번 ${formatAmount(last.grams)}g (${formatShortDate(last.on)}, ${last.times}회)`}
+                  </span>
+                </label>
+                <button
+                  type="button"
+                  className={styles.star}
+                  aria-pressed={!!f.favorite}
+                  aria-label={`${f.name} 즐겨찾기`}
+                  onClick={() => favorite.mutate({ food: f, on: !f.favorite })}
+                  disabled={favorite.isPending}
+                >
+                  {f.favorite ? '★' : '☆'}
+                </button>
+              </div>
+            ))}
+            {totalPages > 1 && (
+              <div className={styles.pager}>
+                <button
+                  type="button"
+                  className={`${ui.secondary} ${ui.small}`}
+                  onClick={() => setPage((p) => Math.max(0, p - 1))}
+                  disabled={page === 0}
+                >
+                  이전
+                </button>
+                <span className={ui.muted} aria-live="polite">
+                  {page + 1} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  className={`${ui.secondary} ${ui.small}`}
+                  onClick={() => setPage((p) => p + 1)}
+                  disabled={page + 1 >= totalPages}
+                >
+                  다음
+                </button>
+              </div>
+            )}
+          </fieldset>
+        )}
+
+        <div className={styles.custom}>
+          {custom ? (
+            <>
+              <h3 className={styles.customTitle}>음식 직접 등록</h3>
+              <CustomFoodForm
+                onCreated={(f) => {
+                  choose(f);
+                  setCustom(false);
+                  amountRef.current?.focus();
+                }}
+              />
+            </>
+          ) : (
+            <button type="button" className={ui.linkButton} onClick={() => setCustom(true)}>
+              찾는 음식이 없나요? 직접 등록하기
+            </button>
+          )}
+        </div>
+      </div>
+
+      <form className={styles.addPanel} onSubmit={submit} noValidate aria-label={editing ? '식단 수정' : '식단 추가'}>
+        <p className={styles.selected}>
+          {food ? (
+            <>
+              선택됨: <strong>{food.name}</strong>
+            </>
+          ) : (
+            '음식을 골라 주세요.'
+          )}
+        </p>
+        {errors.foodId && <p className={ui.fieldError}>{errors.foodId}</p>}
+        <fieldset className={styles.mealTypes}>
+          <legend className="visually-hidden">식사 구분</legend>
+          <div className={`${ui.segments} ${styles.mealSegments}`}>
+            {MEAL_TYPES.map((m) => (
+              <label key={m.value} className={ui.segment}>
+                <input
+                  type="radio"
+                  name={mealName}
+                  value={m.value}
+                  checked={mealType === m.value}
+                  onChange={() => setMealType(m.value)}
+                />
+                {m.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div className={styles.amountRow}>
+          <div className={ui.field}>
+            <label htmlFor={unitId + '-amount'}>{effectiveUnit === 'serving' ? '섭취량 (인분)' : '섭취량 (g)'}</label>
+            <input
+              ref={amountRef}
+              id={unitId + '-amount'}
+              className={ui.input}
+              type="number"
+              inputMode="decimal"
+              min={0.1}
+              max={effectiveUnit === 'serving' ? undefined : 5000}
+              step="0.1"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              aria-invalid={errors.grams ? true : undefined}
+              aria-describedby={errors.grams ? unitId + '-err' : undefined}
+              required
+            />
+            {errors.grams && (
+              <p id={unitId + '-err'} className={ui.fieldError}>
+                {errors.grams}
+              </p>
+            )}
+          </div>
+          <div className={ui.field}>
+            <label htmlFor={unitId}>단위</label>
+            <select
+              id={unitId}
+              className={ui.input}
+              value={effectiveUnit}
+              onChange={(e) => setUnit(e.target.value as Unit)}
+              disabled={servingGrams == null}
+            >
+              <option value="g">g</option>
+              {servingGrams != null && <option value="serving">인분 ({formatAmount(servingGrams)}g)</option>}
+            </select>
+          </div>
+        </div>
+        <p className={`${styles.preview} num`} aria-live="polite" data-testid="add-preview">
+          {effectiveUnit === 'serving' && servingGrams != null && grams > 0 && `= ${formatAmount(grams)}g · `}
+          {preview ? (
+            <>
+              <strong>{formatKcal(preview.kcal! * r)} kcal</strong>
+              <span className={styles.chips}>
+                <span className={styles.c}>탄 {formatGram(preview.carbsG! * r)}</span>
+                <span className={styles.p}>단 {formatGram(preview.proteinG! * r)}</span>
+                <span className={styles.f}>지 {formatGram(preview.fatG! * r)}</span>
+              </span>
+              {preview.sugarsG != null && ` 당 ${formatLimit(preview.sugarsG * r, 'g')}`}
+              {preview.sodiumMg != null && ` · 나트륨 ${formatLimit(preview.sodiumMg * r, 'mg')}`}
+              {preview.volumeBased && ' · 1mL ≈ 1g으로 계산해요.'}
+            </>
+          ) : food ? (
+            '기존 기록은 저장 당시의 영양값을 유지해요. 음식을 바꾸면 새 값이 적용돼요.'
+          ) : null}
+        </p>
+        {save.isError && !(save.error instanceof ApiError && Object.keys(save.error.fieldErrors).length) && (
+          <p className={ui.formError} role="alert">
+            {errorMessage(save.error)}
+          </p>
+        )}
+        <div className={styles.actions}>
+          {!editing && (
+            <label className={styles.keep}>
+              <input type="checkbox" checked={keepAdding} onChange={(e) => setKeepAdding(e.target.checked)} />
+              계속 추가
+            </label>
+          )}
+          <button type="submit" className={ui.button} disabled={save.isPending}>
+            {save.isPending ? '저장 중…' : editing ? '수정 저장' : '식단 추가'}
+          </button>
+        </div>
+        <p className={ui.status} role="status">
+          {status}
+        </p>
+      </form>
+    </div>
+  );
+}

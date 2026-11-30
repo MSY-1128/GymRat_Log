@@ -40,6 +40,13 @@ public class MealController {
         return service.create(user.id(), request);
     }
 
+    /** 고른 기록을 다른 날짜(·끼니)로 복사 */
+    @PostMapping("/copy")
+    @ResponseStatus(HttpStatus.CREATED)
+    public List<MealResponse> copy(@AuthenticationPrincipal AuthUser user, @Valid @RequestBody MealCopyRequest request) {
+        return service.copy(user.id(), request);
+    }
+
     @PutMapping("/{id}")
     public MealResponse update(@AuthenticationPrincipal AuthUser user, @PathVariable Long id,
                                @Valid @RequestBody MealRequest request) {

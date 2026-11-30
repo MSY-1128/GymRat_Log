@@ -11,15 +11,19 @@ import type {
   ExternalFoodPage,
   Food,
   FoodInput,
+  FoodSort,
   Goal,
   LimitGuide,
   MealPlan,
   MealEntry,
   MealInput,
+  MealType,
   MfdsKind,
   Page,
   Profile,
   ProfileInput,
+  RecentFood,
+  RecentSort,
   WorkoutEntry,
   WorkoutInput,
 } from './types';
@@ -135,8 +139,20 @@ export const api = {
   getProfile: () => request<Profile | null>('/profile'),
   saveProfile: (input: ProfileInput) => request<Profile>('/profile', json('PUT', input)),
 
-  searchFoods: (query: string, page: number, size = 10) =>
-    request<Page<Food>>('/foods' + q({ q: query, page, size })),
+  searchFoods: (query: string, page: number, size = 10, opts: { favorites?: boolean; sort?: FoodSort } = {}) =>
+    request<Page<Food>>(
+      '/foods' +
+        q({
+          q: query,
+          page,
+          size,
+          ...(opts.favorites ? { favorites: 'true' } : {}),
+          ...(opts.sort && opts.sort !== 'NAME' ? { sort: opts.sort } : {}),
+        }),
+    ),
+  recentFoods: (limit: number, sort: RecentSort) => request<RecentFood[]>('/foods/recent' + q({ limit, sort })),
+  setFavorite: (id: number, on: boolean) =>
+    request<Food>(`/foods/${id}/favorite`, { method: on ? 'PUT' : 'DELETE' }),
   createFood: (input: FoodInput) => request<Food>('/foods', json('POST', input)),
   searchExternalFoods: (query: string, page: number, kind: MfdsKind, maker = '') =>
     request<ExternalFoodPage>('/foods/external' + q({ q: query, page, kind, ...(maker ? { maker } : {}) })),
@@ -150,6 +166,8 @@ export const api = {
   createMeal: (input: MealInput) => request<MealEntry>('/meals', json('POST', input)),
   updateMeal: (id: number, input: MealInput) => request<MealEntry>(`/meals/${id}`, json('PUT', input)),
   deleteMeal: (id: number) => request<null>(`/meals/${id}`, { method: 'DELETE' }),
+  copyMeals: (ids: number[], date: string, mealType: MealType | null) =>
+    request<MealEntry[]>('/meals/copy', json('POST', { ids, date, mealType })),
 
   getWorkouts: (date: string) => request<WorkoutEntry[]>('/workouts' + q({ date })),
   createWorkout: (input: WorkoutInput) => request<WorkoutEntry>('/workouts', json('POST', input)),

@@ -15,15 +15,15 @@ function useChartColors() {
   const { resolved } = useTheme();
   return useMemo(
     () => ({
-      intake: cssVar('--series-1') || '#2a78d6',
-      burn: cssVar('--series-2') || '#eb6834',
-      grid: cssVar('--chart-grid') || '#e8e8e1',
-      axis: cssVar('--chart-axis') || '#c9c9bf',
-      muted: cssVar('--text-muted') || '#5d6158',
-      text: cssVar('--text') || '#0f110e',
+      intake: cssVar('--series-1') || '#2f74d8',
+      burn: cssVar('--series-2') || '#e5602e',
+      grid: cssVar('--chart-grid') || '#e8e6e0',
+      axis: cssVar('--chart-axis') || '#c9c5bb',
+      muted: cssVar('--text-muted') || '#56615b',
+      text: cssVar('--text') || '#14201b',
       surface: cssVar('--surface') || '#ffffff',
-      soft: cssVar('--surface-2') || '#f6f6f2',
-      border: cssVar('--border') || '#e5e5de',
+      soft: cssVar('--surface-2') || '#f7f6f2',
+      border: cssVar('--border') || '#e3e0d8',
     }),
     [resolved],
   );

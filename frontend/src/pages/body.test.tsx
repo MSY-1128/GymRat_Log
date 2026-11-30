@@ -37,6 +37,11 @@ const baseProfile = (over: Partial<Profile> = {}): Profile => ({
   proteinGPerKgLean: null,
   proteinTargetG: null,
   updatedAt: '2026-11-01T00:00:00Z',
+  macroMode: 'RATIO',
+  fatPct: 25,
+  carbsTargetG: null,
+  fatTargetG: null,
+  macroTargets: { kcal: null, proteinG: 128, proteinBasis: 'BODY_WEIGHT', carbsG: null, fatG: null, mode: 'RATIO', fatPct: 25 },
   ...over,
 });
 

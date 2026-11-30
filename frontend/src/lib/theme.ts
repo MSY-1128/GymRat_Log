@@ -5,6 +5,8 @@ export type ThemeChoice = 'system' | 'light' | 'dark';
 export type ResolvedTheme = 'light' | 'dark';
 
 const KEY = 'fitlog.theme';
+/** global.css의 --bg와 같은 값 */
+const THEME_COLOR = { light: '#f0eee9', dark: '#0c100e' } as const;
 const listeners = new Set<() => void>();
 const media = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
@@ -23,8 +25,11 @@ function apply() {
   const root = document.documentElement;
   if (choice === 'system') delete root.dataset.theme;
   else root.dataset.theme = choice;
-  const meta = document.querySelector('meta[name="theme-color"]');
-  meta?.setAttribute('content', resolve() === 'dark' ? '#0a0b09' : '#f2f2ee');
+  // 브라우저 UI 색(index.html의 두 meta). 시스템 설정이면 매체 조건대로, 직접 고르면 둘 다 그 색으로
+  document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+    const forDark = choice === 'system' ? meta.hasAttribute('media') : choice === 'dark';
+    meta.setAttribute('content', forDark ? THEME_COLOR.dark : THEME_COLOR.light);
+  });
 }
 
 function resolve(): ResolvedTheme {

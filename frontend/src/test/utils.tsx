@@ -167,6 +167,8 @@ export function createFakeServer() {
     ] as Food[],
     /** 내 음식 목록에서 지운(숨긴) 음식 ID */
     hiddenFoods: new Set<number>(),
+    /** 즐겨찾기(★)한 음식 ID */
+    favoriteFoods: new Set<number>(),
     /** 식약처 DB 검색 결과(서버가 정규화한 형태) */
     external: [] as ExternalFood[],
     /** 바코드 조회 결과(서버 응답 형태) */
@@ -300,6 +302,39 @@ export function createFakeServer() {
       leanMassMeasuredOn: fat?.measuredOn ?? null,
       proteinGPerKgLean: p.proteinGPerKgLean ?? null,
       proteinTargetG: p.proteinGPerKgLean != null && lean != null ? p.proteinGPerKgLean * lean : null,
+      ...macroView(p, p.proteinGPerKgLean != null && lean != null ? p.proteinGPerKgLean * lean : null),
+    };
+  };
+
+  /** 서버(MacroTargets)와 같은 규칙: 단백질 목표가 없으면 체중 × 1.6g, 지방은 열량의 fatPct%, 나머지 탄수화물. */
+  const macroView = (p: Profile, proteinTarget: number | null) => {
+    const macroMode = p.macroMode ?? 'RATIO';
+    const fatPct = p.fatPct ?? 25;
+    const protein = Math.round(proteinTarget ?? p.weightKg * 1.6);
+    const kcal = p.dailyTargetKcal;
+    let carbs: number | null = null;
+    let fat: number | null = null;
+    if (macroMode === 'FIXED') {
+      carbs = p.carbsTargetG ?? null;
+      fat = p.fatTargetG ?? null;
+    } else if (kcal != null) {
+      fat = Math.round((kcal * fatPct) / 900);
+      carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
+    }
+    return {
+      macroMode,
+      fatPct,
+      carbsTargetG: macroMode === 'FIXED' ? p.carbsTargetG : null,
+      fatTargetG: macroMode === 'FIXED' ? p.fatTargetG : null,
+      macroTargets: {
+        kcal,
+        proteinG: protein,
+        proteinBasis: proteinTarget != null ? ('LEAN_MASS' as const) : ('BODY_WEIGHT' as const),
+        carbsG: carbs,
+        fatG: fat,
+        mode: macroMode,
+        fatPct,
+      },
     };
   };
 
@@ -366,8 +401,55 @@ export function createFakeServer() {
     if (method === 'GET' && path === '/exercises') return json(200, state.exercises);
     if (method === 'GET' && path === '/foods') {
       const q = url.searchParams.get('q') ?? '';
-      const items = state.foods.filter((f) => f.name.includes(q) && !state.hiddenFoods.has(f.id));
-      return json(200, { items, page: 0, size: 10, totalElements: items.length });
+      const favoritesOnly = url.searchParams.get('favorites') === 'true';
+      const desc = url.searchParams.get('sort') === 'NAME_DESC';
+      const items = state.foods
+        .filter((f) => f.name.includes(q) && !state.hiddenFoods.has(f.id))
+        .filter((f) => !favoritesOnly || state.favoriteFoods.has(f.id))
+        .sort((a, b) => (desc ? b.name.localeCompare(a.name) : a.name.localeCompare(b.name)))
+        .map((f) => ({ ...f, favorite: state.favoriteFoods.has(f.id) }));
+      return json(200, { items, page: 0, size: 20, totalElements: items.length });
+    }
+    if (method === 'GET' && path === '/foods/recent') {
+      // 서버와 같은 규칙: 최근 기록부터 음식별로 묶고, 지운 음식은 뺀다
+      const sorted = [...state.meals].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+      const latest = new Map<number, MealEntry>();
+      const counts = new Map<number, number>();
+      for (const m of sorted) {
+        if (!latest.has(m.foodId)) latest.set(m.foodId, m);
+        counts.set(m.foodId, (counts.get(m.foodId) ?? 0) + 1);
+      }
+      let rows = [...latest.values()].filter((m) => !state.hiddenFoods.has(m.foodId));
+      if (url.searchParams.get('sort') === 'FREQUENT') {
+        rows = rows.sort((a, b) => (counts.get(b.foodId) ?? 0) - (counts.get(a.foodId) ?? 0));
+      }
+      const recent = rows.flatMap((m) => {
+        const food = state.foods.find((f) => f.id === m.foodId);
+        return food
+          ? [
+              {
+                food: { ...food, favorite: state.favoriteFoods.has(food.id) },
+                lastGrams: m.grams,
+                lastMealType: m.mealType,
+                lastEatenOn: m.date,
+                timesEaten: counts.get(m.foodId) ?? 0,
+              },
+            ]
+          : [];
+      });
+      return json(200, recent);
+    }
+    const favorite = /^\/foods\/(\d+)\/favorite$/.exec(path);
+    if ((method === 'PUT' || method === 'DELETE') && favorite) {
+      const food = state.foods.find((f) => f.id === Number(favorite[1]));
+      if (!food) return json(404, { code: 'NOT_FOUND', message: '음식을(를) 찾을 수 없습니다.', fieldErrors: {} });
+      if (method === 'PUT') {
+        state.favoriteFoods.add(food.id);
+        state.hiddenFoods.delete(food.id);
+      } else {
+        state.favoriteFoods.delete(food.id);
+      }
+      return json(200, { ...food, favorite: method === 'PUT' });
     }
     if (method === 'GET' && path === '/foods/external') {
       const q = url.searchParams.get('q') ?? '';
@@ -425,6 +507,44 @@ export function createFakeServer() {
       state.foods.push(food);
       ext.importedFoodId = food.id;
       return json(200, food);
+    }
+    if (method === 'POST' && path === '/meals/copy') {
+      const sources = (body.ids as number[]).map((id) => state.meals.find((m) => m.id === id));
+      if (sources.some((m) => m == null)) {
+        return json(404, { code: 'NOT_FOUND', message: '식단 기록을(를) 찾을 수 없습니다.', fieldErrors: {} });
+      }
+      const copies = sources.map((m) => ({
+        ...m!,
+        id: state.nextId++,
+        date: body.date,
+        mealType: body.mealType ?? m!.mealType,
+      }));
+      state.meals.push(...copies);
+      return json(201, copies);
+    }
+    const putMeal = /^\/meals\/(\d+)$/.exec(path);
+    if (method === 'PUT' && putMeal) {
+      const i = state.meals.findIndex((m) => m.id === Number(putMeal[1]));
+      const food = state.foods.find((f) => f.id === body.foodId);
+      if (i < 0 || !food) return json(404, { code: 'NOT_FOUND', message: '식단 기록을(를) 찾을 수 없습니다.', fieldErrors: {} });
+      const r = body.grams / 100;
+      const updated: MealEntry = {
+        ...state.meals[i]!,
+        date: body.date,
+        mealType: body.mealType,
+        foodId: food.id,
+        grams: body.grams,
+        foodNameSnapshot: food.name,
+        calculatedKcal: food.kcal * r,
+        carbsG: food.carbsG * r,
+        proteinG: food.proteinG * r,
+        fatG: food.fatG * r,
+        sugarsG: food.sugarsG == null ? null : food.sugarsG * r,
+        sodiumMg: food.sodiumMg == null ? null : food.sodiumMg * r,
+        saturatedFatG: food.saturatedFatG == null ? null : food.saturatedFatG * r,
+      };
+      state.meals[i] = updated;
+      return json(200, updated);
     }
     if (method === 'POST' && path === '/meals') {
       const food = state.foods.find((f) => f.id === body.foodId);

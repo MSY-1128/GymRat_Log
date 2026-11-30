@@ -1,7 +1,11 @@
 package com.fitlog.profile;
 
 import com.fitlog.body.BodyCompositionRepository;
+import com.fitlog.common.ApiException;
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.springframework.http.HttpStatus;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +44,19 @@ public class ProfileService {
                 .orElseGet(() -> new Profile(userId, r.age(), r.sexForFormula(), r.heightCm(), r.weightKg(), factor,
                         r.goal(), r.dailyTargetKcal()));
         profile.updateCalculation(r.bmrMethod(), r.proteinGPerKgLean());
+        if (r.macroMode() == MacroMode.FIXED) {
+            Map<String, String> errors = new LinkedHashMap<>();
+            if (r.carbsTargetG() == null) {
+                errors.put("carbsTargetG", "고정 목표에서는 탄수화물 g을 입력해 주세요.");
+            }
+            if (r.fatTargetG() == null) {
+                errors.put("fatTargetG", "고정 목표에서는 지방 g을 입력해 주세요.");
+            }
+            if (!errors.isEmpty()) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "입력값을 확인해 주세요.", errors);
+            }
+        }
+        profile.updateMacros(r.macroMode(), r.fatPct(), r.carbsTargetG(), r.fatTargetG());
         return toResponse(userId, repository.saveAndFlush(profile));
     }
 

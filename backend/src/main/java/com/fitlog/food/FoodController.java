@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -37,8 +38,22 @@ public class FoodController {
             @RequestParam(defaultValue = "0") @Min(value = 0, message = "0 이상이어야 합니다.")
             @Max(value = 10000, message = "10000 이하여야 합니다.") int page,
             @RequestParam(defaultValue = "20") @Min(value = 1, message = "1 이상이어야 합니다.")
-            @Max(value = 50, message = "50 이하여야 합니다.") int size) {
-        return service.search(user.id(), q, page, size);
+            @Max(value = 50, message = "50 이하여야 합니다.") int size,
+            @RequestParam(defaultValue = "false") boolean favorites,
+            @RequestParam(defaultValue = "NAME") FoodSort sort) {
+        return service.search(user.id(), q, page, size, favorites, sort);
+    }
+
+    /** 즐겨찾기(★) 켜기 */
+    @PutMapping("/{id}/favorite")
+    public FoodResponse favorite(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
+        return service.setFavorite(user.id(), id, true);
+    }
+
+    /** 즐겨찾기(★) 끄기 */
+    @DeleteMapping("/{id}/favorite")
+    public FoodResponse unfavorite(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
+        return service.setFavorite(user.id(), id, false);
     }
 
     @PostMapping

@@ -288,15 +288,15 @@ function useChartColors() {
   const { resolved } = useTheme();
   return useMemo(
     () => ({
-      weight: cssVar('--series-1') || '#2a78d6',
-      fat: cssVar('--series-2') || '#eb6834',
-      muscle: cssVar('--series-3') || '#1baf7a',
-      grid: cssVar('--chart-grid') || '#e8e8e1',
-      axis: cssVar('--chart-axis') || '#c9c9bf',
-      muted: cssVar('--text-muted') || '#5d6158',
-      text: cssVar('--text') || '#0f110e',
+      weight: cssVar('--series-1') || '#2f74d8',
+      fat: cssVar('--series-2') || '#e5602e',
+      muscle: cssVar('--series-3') || '#0f9a73',
+      grid: cssVar('--chart-grid') || '#e8e6e0',
+      axis: cssVar('--chart-axis') || '#c9c5bb',
+      muted: cssVar('--text-muted') || '#56615b',
+      text: cssVar('--text') || '#14201b',
       surface: cssVar('--surface') || '#ffffff',
-      border: cssVar('--border') || '#e5e5de',
+      border: cssVar('--border') || '#e3e0d8',
     }),
     [resolved],
   );

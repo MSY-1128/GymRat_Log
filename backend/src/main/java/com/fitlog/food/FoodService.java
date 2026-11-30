@@ -3,6 +3,9 @@ package com.fitlog.food;
 import com.fitlog.common.ApiException;
 import com.fitlog.common.PageResponse;
 import com.fitlog.common.Source;
+import java.util.Collection;
+import java.util.Set;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.data.domain.Sort;
@@ -14,10 +17,12 @@ public class FoodService {
 
     private final FoodRepository repository;
     private final HiddenFoodRepository hidden;
+    private final FavoriteFoodRepository favorites;
 
-    public FoodService(FoodRepository repository, HiddenFoodRepository hidden) {
+    public FoodService(FoodRepository repository, HiddenFoodRepository hidden, FavoriteFoodRepository favorites) {
         this.repository = repository;
         this.hidden = hidden;
+        this.favorites = favorites;
     }
 
     /**
@@ -40,10 +45,47 @@ public class FoodService {
 
     @Transactional(readOnly = true)
     public PageResponse<FoodResponse> search(Long userId, String q, int page, int size) {
+        return search(userId, q, page, size, false, FoodSort.NAME);
+    }
+
+    /** favoritesOnly면 즐겨찾기한 음식만. 각 음식에 이 사용자의 즐겨찾기 여부를 붙인다. */
+    @Transactional(readOnly = true)
+    public PageResponse<FoodResponse> search(Long userId, String q, int page, int size, boolean favoritesOnly,
+                                             FoodSort sort) {
         String keyword = q == null ? "" : q.strip();
-        PageRequest pageable = PageRequest.of(page, size, Sort.by("name").ascending().and(Sort.by("id")));
-        return PageResponse.of(repository.searchVisible(escapeLike(keyword), userId, Source.USER, pageable),
-                FoodResponse::from);
+        Sort.Direction dir = sort == FoodSort.NAME_DESC ? Sort.Direction.DESC : Sort.Direction.ASC;
+        PageRequest pageable = PageRequest.of(page, size, Sort.by(dir, "name").and(Sort.by("id")));
+        Page<Food> found = favoritesOnly
+                ? repository.searchFavorites(escapeLike(keyword), userId, Source.USER, pageable)
+                : repository.searchVisible(escapeLike(keyword), userId, Source.USER, pageable);
+        Set<Long> favoriteIds = favoriteIds(userId, found.getContent());
+        return PageResponse.of(found, f -> FoodResponse.from(f, favoriteIds.contains(f.getId())));
+    }
+
+    /** 이 사용자가 내 목록에서 지운(숨긴) 음식 ID(주어진 ID 중). */
+    @Transactional(readOnly = true)
+    public Set<Long> hiddenIds(Long userId, Collection<Long> foodIds) {
+        return foodIds.isEmpty() ? Set.of() : hidden.findHiddenFoodIds(userId, foodIds);
+    }
+
+    /** 이 사용자가 즐겨찾기한 음식 ID(주어진 음식 중). */
+    @Transactional(readOnly = true)
+    public Set<Long> favoriteIds(Long userId, Collection<Food> foods) {
+        return foods.isEmpty() ? Set.of()
+                : favorites.findFavoriteIds(userId, foods.stream().map(Food::getId).toList());
+    }
+
+    /** 즐겨찾기(★) 켜기·끄기. 볼 수 있는 음식만. 지운(숨긴) 음식도 즐겨찾기하면 목록에 되살린다. */
+    @Transactional
+    public FoodResponse setFavorite(Long userId, Long id, boolean favorite) {
+        Food food = getVisible(userId, id);
+        if (favorite) {
+            favorites.add(userId, id);
+            hidden.unhide(userId, id);
+        } else {
+            favorites.remove(userId, id);
+        }
+        return FoodResponse.from(food, favorite);
     }
 
     @Transactional
