@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addDays, isValidDateString, parseLocalDate, toLocalDateString } from './date';
 import { formatGram, formatKcal } from './format';
+import { dropDateParamOnLoad } from './useSelectedDate';
 
 describe('date utils (local, no UTC shift)', () => {
   it('formats a local date without converting to UTC', () => {
@@ -34,5 +35,16 @@ describe('display rounding', () => {
     expect(formatGram(1.1988)).toBe('1.2');
     expect(formatGram(52.45)).toBe('52.5');
     expect(formatGram(0)).toBe('0.0');
+  });
+});
+
+describe('dropDateParamOnLoad', () => {
+  it('removes a stale ?date so a fresh open starts from today and keeps other params', () => {
+    window.history.replaceState(null, '', '/meals?date=2026-11-25&tab=x#top');
+    dropDateParamOnLoad();
+    expect(window.location.pathname).toBe('/meals');
+    expect(window.location.search).toBe('?tab=x');
+    expect(window.location.hash).toBe('#top');
+    window.history.replaceState(null, '', '/');
   });
 });
