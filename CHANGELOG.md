@@ -6,6 +6,12 @@
 - API 상세는 [API.md](API.md), 실행 방법은 [README.md](README.md)를 본다.
 - DB 변경은 `backend/src/main/resources/db/migration`의 Flyway 버전(V1~V11)으로 남는다.
 
+## 2026-12-07
+
+### 휴대폰에서 열기(Tailscale)
+- 개발 서버가 Tailscale 주소(`*.ts.net`) 요청을 받아 주도록 `allowedHosts`를 추가했다. 서버 바인딩은 그대로 루프백이고, 다른 Host는 403으로 막는다. 이름을 더하려면 `VITE_ALLOWED_HOSTS`.
+- README에 `tailscale serve`로 와이파이·모바일 데이터에서 내 기기만 접속하는 방법을 적었다.
+
 ## 2026-11-30
 
 ### 날짜는 오늘(시스템 날짜) 기준

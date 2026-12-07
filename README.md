@@ -104,6 +104,24 @@ Vite가 `/api`를 백엔드로 프록시하므로 브라우저는 상대경로 `
 
 처음 접속하면 로그인 화면이 나옵니다. **계정 만들기**로 가입하면 바로 로그인됩니다.
 
+## 휴대폰에서 열기 (Tailscale, 와이파이·모바일 데이터 모두)
+
+서버는 계속 이 PC의 루프백(127.0.0.1)에만 열어 두고, [Tailscale](https://tailscale.com)의 비공개 네트워크(tailnet)로 **내 기기에서만** 접속합니다. 공유기 포트를 열거나 인터넷에 공개하지 않습니다.
+
+1. PC(Windows)와 휴대폰(iOS·Android)에 Tailscale 앱을 설치하고 **같은 계정**으로 로그인합니다.
+2. Tailscale 관리 화면(admin console) → **DNS**에서 **MagicDNS**와 **HTTPS Certificates**를 켭니다.
+3. PC의 PowerShell에서 한 번 실행합니다(재부팅 후에도 유지):
+   ```powershell
+   tailscale serve --bg 5173
+   tailscale serve status   # 접속 주소 확인: https://<PC이름>.<tailnet>.ts.net
+   ```
+4. 휴대폰에서 Tailscale을 켜고(VPN 연결), 위 `https://…ts.net` 주소로 접속해 로그인합니다. 홈 화면에 추가하면 앱처럼 쓸 수 있습니다.
+
+- 접속하는 동안 PC가 켜져 있고 앱(백엔드·프런트·DB)이 실행 중이어야 합니다. 절전 모드에서는 열리지 않습니다.
+- 개발 서버는 `.ts.net` 이름의 요청만 추가로 받아 줍니다(`frontend/vite.config.ts`의 `allowedHosts`). 다른 이름이 필요하면 `VITE_ALLOWED_HOSTS`(쉼표 구분)로 더합니다. 그 밖의 Host는 403으로 막습니다.
+- 그만 열려면: `tailscale serve --https=443 off` (또는 `tailscale serve reset`).
+- `tailscale funnel`은 **인터넷 전체 공개**이므로 쓰지 마세요.
+
 ## 로그인과 계정
 
 - Spring Security 세션 방식. 세션 쿠키 `FITLOG_SESSION`(HttpOnly, SameSite=Lax, 7일)과 CSRF 토큰(`XSRF-TOKEN` 쿠키 → `X-XSRF-TOKEN` 헤더)을 씁니다. 화면의 API 클라이언트가 토큰을 자동으로 붙입니다.

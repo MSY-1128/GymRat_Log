@@ -5,6 +5,20 @@ import react from '@vitejs/plugin-react';
 // 백엔드 주소는 BACKEND_URL 환경변수로 바꿀 수 있다(기본 http://127.0.0.1:8080).
 const backendUrl = process.env.BACKEND_URL ?? 'http://127.0.0.1:8080';
 
+/**
+ * 개발 서버가 받아 줄 Host 이름(그 밖의 이름은 DNS 리바인딩 방지로 막힌다).
+ * - .ts.net: Tailscale(`tailscale serve`)로 내 휴대폰에서 열 때의 주소. 내 tailnet 기기만 접속할 수 있다.
+ * - VITE_ALLOWED_HOSTS: 쉼표로 더 넣을 이름(선택)
+ * 바인딩(루프백)은 바꾸지 않으므로 이 설정만으로 외부에 열리지는 않는다.
+ */
+const allowedHosts = [
+  '.ts.net',
+  ...(process.env.VITE_ALLOWED_HOSTS ?? '')
+    .split(',')
+    .map((h) => h.trim())
+    .filter(Boolean),
+];
+
 export default defineConfig({
   plugins: [react()],
   server: {
@@ -12,6 +26,7 @@ export default defineConfig({
     host: process.env.VITE_HOST ?? '127.0.0.1',
     port: 5173,
     strictPort: true,
+    allowedHosts,
     proxy: {
       '/api': { target: backendUrl, changeOrigin: false },
     },
@@ -19,6 +34,7 @@ export default defineConfig({
   preview: {
     host: '127.0.0.1',
     port: 4173,
+    allowedHosts,
     proxy: {
       '/api': { target: backendUrl, changeOrigin: false },
     },
