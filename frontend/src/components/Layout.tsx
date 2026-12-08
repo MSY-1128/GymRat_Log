@@ -4,13 +4,14 @@ import { setTheme, useTheme, type ThemeChoice } from '../lib/theme';
 import { Icon, type IconName } from './Icon';
 import styles from './Layout.module.css';
 
-const NAV: { to: string; label: string; icon: IconName }[] = [
-  { to: '/', label: '오늘', icon: 'today' },
-  { to: '/meals', label: '식단', icon: 'meals' },
-  { to: '/workouts', label: '운동', icon: 'workouts' },
-  { to: '/history', label: '기록', icon: 'history' },
-  { to: '/body', label: '체성분', icon: 'body' },
-  { to: '/settings', label: '설정', icon: 'settings' },
+/** tone: 메뉴마다 아이콘 색(화면 카드 색과 맞춤) */
+const NAV: { to: string; label: string; icon: IconName; tone: string }[] = [
+  { to: '/', label: '오늘', icon: 'today', tone: 'violet' },
+  { to: '/meals', label: '식단', icon: 'meals', tone: 'amber' },
+  { to: '/workouts', label: '운동', icon: 'workouts', tone: 'teal' },
+  { to: '/history', label: '기록', icon: 'history', tone: 'blue' },
+  { to: '/body', label: '체성분', icon: 'body', tone: 'pink' },
+  { to: '/settings', label: '설정', icon: 'settings', tone: 'mint' },
 ];
 
 const THEME_NEXT: Record<ThemeChoice, ThemeChoice> = { system: 'light', light: 'dark', dark: 'system' };
@@ -47,6 +48,7 @@ export function Layout() {
               to={n.to + suffix}
               end={n.to === '/'}
               viewTransition
+              data-tone={n.tone}
               className={({ isActive }) => (isActive ? `${styles.link} ${styles.active}` : styles.link)}
             >
               <Icon name={n.icon} className={styles.icon} />

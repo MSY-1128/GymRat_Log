@@ -70,7 +70,7 @@ export function BodyPage() {
       </div>
 
       <div className={ui.grid2}>
-        <section className={ui.card} aria-labelledby="body-form-title">
+        <section className={`${ui.card} ${ui.toneViolet}`} aria-labelledby="body-form-title">
           <h2 id="body-form-title" className={ui.cardTitle}>
             {editing ? '체성분 수정' : '체성분 기록'}
           </h2>
@@ -87,7 +87,7 @@ export function BodyPage() {
           {profile.data && latest && <WeightSync profile={profile.data} latest={latest} />}
         </section>
 
-        <section className={ui.card} aria-labelledby="body-change-title">
+        <section className={`${ui.card} ${ui.toneMint}`} aria-labelledby="body-change-title">
           <h2 id="body-change-title" className={ui.cardTitle}>
             변화
             <span className={styles.cardHint}>{RANGES.find((r) => r.value === days)?.label} · 첫 측정 → 마지막 측정</span>
@@ -107,7 +107,7 @@ export function BodyPage() {
       <BodyAnalysisCard id={analysisId} />
 
       {entries.length > 0 && (
-        <section className={ui.card} aria-labelledby="body-chart-title">
+        <section className={`${ui.card} ${ui.toneBlue}`} aria-labelledby="body-chart-title">
           <h2 id="body-chart-title" className={ui.cardTitle}>
             추이
             <span className={styles.cardHint}>항목마다 눈금이 달라요</span>
@@ -117,7 +117,7 @@ export function BodyPage() {
         </section>
       )}
 
-      <section className={ui.card} aria-labelledby="body-list-title">
+      <section className={`${ui.card} ${ui.toneTeal}`} aria-labelledby="body-list-title">
         <h2 id="body-list-title" className={ui.cardTitle}>
           측정 기록
         </h2>
@@ -288,15 +288,15 @@ function useChartColors() {
   const { resolved } = useTheme();
   return useMemo(
     () => ({
-      weight: cssVar('--series-1') || '#2f74d8',
-      fat: cssVar('--series-2') || '#e5602e',
-      muscle: cssVar('--series-3') || '#0f9a73',
-      grid: cssVar('--chart-grid') || '#e8e6e0',
-      axis: cssVar('--chart-axis') || '#c9c5bb',
-      muted: cssVar('--text-muted') || '#56615b',
-      text: cssVar('--text') || '#14201b',
+      weight: cssVar('--series-1') || '#0078ff',
+      fat: cssVar('--series-2') || '#db631f',
+      muscle: cssVar('--series-3') || '#2e8b57',
+      grid: cssVar('--chart-grid') || '#dcebff',
+      axis: cssVar('--chart-axis') || '#b4c3ff',
+      muted: cssVar('--text-muted') || '#46649b',
+      text: cssVar('--text') || '#1e3269',
       surface: cssVar('--surface') || '#ffffff',
-      border: cssVar('--border') || '#e3e0d8',
+      border: cssVar('--border') || '#d2e1ff',
     }),
     [resolved],
   );
@@ -381,12 +381,12 @@ function MetricChart({
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={data} margin={{ top: 8, right: 10, left: -14, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke={c.grid} />
-              <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: c.axis }} tick={{ fill: c.muted, fontSize: 11 }} minTickGap={12} />
+              <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: c.axis }} tick={{ fill: c.muted, fontSize: 12 }} minTickGap={12} />
               <YAxis
                 tickLine={false}
                 axisLine={false}
-                tick={{ fill: c.muted, fontSize: 11 }}
-                width={44}
+                tick={{ fill: c.muted, fontSize: 12 }}
+                width={52}
                 domain={[ticks[0]!, ticks.at(-1)!]}
                 ticks={ticks}
                 allowDecimals

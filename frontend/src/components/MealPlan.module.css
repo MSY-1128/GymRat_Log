@@ -61,7 +61,7 @@
 }
 
 .segmentHint {
-  font-size: 11.5px;
+  font-size: 13px;
 }
 
 .segment:has(input:checked) {
@@ -96,7 +96,7 @@
 }
 
 .target dt {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-muted);
   font-weight: 600;
 }
@@ -111,7 +111,7 @@
 }
 
 .target .targetNote {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-faint);
 }
 
@@ -153,7 +153,7 @@
 }
 
 .share {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-faint);
 }
@@ -197,7 +197,7 @@
 
 .mealMacros {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -220,7 +220,7 @@
   margin-top: 16px;
   border-top: 1px solid var(--border);
   padding-top: 12px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 

@@ -67,7 +67,7 @@ export function WorkoutsPage() {
       </div>
 
       <div className={ui.grid2}>
-        <section className={ui.card} aria-labelledby="workout-form-title">
+        <section className={`${ui.card} ${ui.toneTeal}`} aria-labelledby="workout-form-title">
           <h2 id="workout-form-title" className={ui.cardTitle}>
             {editing ? '운동 수정' : '운동 추가'}
           </h2>
@@ -91,7 +91,7 @@ export function WorkoutsPage() {
           )}
         </section>
 
-        <section className={ui.card} aria-labelledby="workout-list-title">
+        <section className={`${ui.card} ${ui.toneMint}`} aria-labelledby="workout-list-title">
           <h2 id="workout-list-title" className={ui.cardTitle}>
             기록
             {summary.isSuccess && (

@@ -23,9 +23,9 @@ interface Props {
 }
 
 const TONE: Record<RingTone, string> = {
-  accent: 'var(--accent-strong)',
-  burn: 'var(--series-2)',
-  primary: 'var(--primary)',
+  accent: 'var(--ring-eat)',
+  burn: 'var(--ring-burn)',
+  primary: 'var(--ring-left)',
 };
 
 /** 같은 크기의 에너지 링. 숫자는 즉시 바뀌고 채움만 천천히 움직인다. */

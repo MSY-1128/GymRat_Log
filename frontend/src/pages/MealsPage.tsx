@@ -50,7 +50,7 @@ export function MealsPage() {
       </div>
 
       <div className={ui.grid2}>
-        <section className={ui.card} aria-labelledby="meal-list-title">
+        <section className={`${ui.card} ${ui.toneBlue}`} aria-labelledby="meal-list-title">
           <h2 id="meal-list-title" className={ui.cardTitle}>
             기록
             {summary.isSuccess && (

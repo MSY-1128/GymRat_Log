@@ -19,10 +19,13 @@
   justify-items: center;
   gap: 4px;
   min-width: 0;
+  flex: 1 1 0;
 }
 
 .svg {
-  width: 150px;
+  /* 좁은 화면에서는 두 그림이 카드 안에 들어오게 줄어든다 */
+  width: 100%;
+  max-width: 150px;
   height: auto;
   aspect-ratio: 200 / 410;
 }
@@ -60,7 +63,7 @@
 }
 
 .caption {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-muted);
 }

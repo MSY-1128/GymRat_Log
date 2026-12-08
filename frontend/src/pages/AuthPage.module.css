@@ -19,14 +19,23 @@
   animation: rise 0.5s var(--ease) both;
 }
 
-/* 카드 위쪽 라임 하이라이트 */
+/* 카드 위쪽: 브랜드 색 띠 + 은은한 빛 */
 .card::before {
   content: '';
   position: absolute;
   inset: -40% -30% auto auto;
   width: 80%;
   aspect-ratio: 1;
-  background: radial-gradient(circle, var(--bg-glow), transparent 65%);
+  background: radial-gradient(circle, var(--glow-2), transparent 65%);
+  pointer-events: none;
+}
+
+.card::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 6px;
+  background: var(--brand-gradient);
   pointer-events: none;
 }
 
@@ -46,7 +55,7 @@
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: conic-gradient(var(--accent) 0 72%, var(--surface-3) 72% 100%);
+  background: conic-gradient(var(--c-amber) 0 26%, var(--c-pink) 26% 50%, var(--c-violet) 50% 74%, var(--surface-3) 74% 100%);
   -webkit-mask: radial-gradient(circle, transparent 5.5px, black 6px);
   mask: radial-gradient(circle, transparent 5.5px, black 6px);
 }
@@ -91,7 +100,7 @@
   width: min(420px, calc(100vw - 32px));
   margin: 0;
   text-align: center;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-faint);
 }
 

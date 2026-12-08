@@ -102,7 +102,7 @@ export function MealPlan({ date }: { date: string }) {
   useEffect(() => setStatus(''), [effectiveGoal, variant, date]);
 
   return (
-    <section className={ui.card} aria-labelledby="plan-title">
+    <section className={`${ui.card} ${ui.toneMint}`} aria-labelledby="plan-title">
       <h2 id="plan-title" className={ui.cardTitle}>
         식단표 만들기
       </h2>

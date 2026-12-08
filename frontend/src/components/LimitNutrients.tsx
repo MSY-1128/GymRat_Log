@@ -28,7 +28,7 @@ export function LimitNutrients({ date }: { date: string }) {
   const guide = useLimitGuide(date);
 
   return (
-    <section className={ui.card} aria-labelledby="limits-title">
+    <section className={`${ui.card} ${ui.tonePink}`} aria-labelledby="limits-title">
       <h2 id="limits-title" className={ui.cardTitle}>
         당류·나트륨·포화지방
       </h2>

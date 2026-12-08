@@ -167,7 +167,7 @@ export function DiaryGroups({ date, meals, onAdd, onEdit, column, onColumnChange
         const kcal = items.reduce((sum, m) => sum + m.calculatedKcal, 0);
         const fromYesterday = (prev.data ?? []).filter((m) => m.mealType === value);
         return (
-          <section key={value} className={styles.group} data-testid={`meal-group-${value}`} aria-label={label}>
+          <section key={value} className={styles.group} data-testid={`meal-group-${value}`} data-meal={value} aria-label={label}>
             <div className={styles.groupHead}>
               <h3 className={styles.groupTitle}>{label}</h3>
               <span className={`${styles.groupKcal} num`}>{items.length ? `${formatKcal(kcal)} kcal` : '기록 없음'}</span>
@@ -235,7 +235,7 @@ export function DiaryGroups({ date, meals, onAdd, onEdit, column, onColumnChange
       })}
 
       {workouts && (
-        <section className={styles.group} aria-label="운동" data-testid="diary-workouts">
+        <section className={styles.group} aria-label="운동" data-testid="diary-workouts" data-meal="WORKOUT">
           <div className={styles.groupHead}>
             <h3 className={styles.groupTitle}>운동</h3>
             <span className={`${styles.groupKcal} num`}>

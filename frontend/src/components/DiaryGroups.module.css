@@ -385,3 +385,39 @@ span.check {
     grid-row: 1 / span 2;
   }
 }
+
+/* 끼니마다 다른 색: 아침 앰버 · 점심 파랑 · 저녁 바이올렛 · 간식 핑크 · 운동 틸 */
+.group[data-meal='BREAKFAST'] {
+  --meal-c: var(--c-amber);
+}
+.group[data-meal='LUNCH'] {
+  --meal-c: var(--c-blue);
+}
+.group[data-meal='DINNER'] {
+  --meal-c: var(--c-violet);
+}
+.group[data-meal='SNACK'] {
+  --meal-c: var(--c-pink);
+}
+.group[data-meal='WORKOUT'] {
+  --meal-c: var(--c-teal);
+}
+
+.groupTitle::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--meal-c, var(--text-faint));
+  vertical-align: 1px;
+}
+
+.groupHead {
+  border-bottom: 2px solid color-mix(in oklab, var(--meal-c, var(--border)) 40%, transparent);
+}
+
+.empty {
+  border-color: color-mix(in oklab, var(--meal-c, var(--border-strong)) 55%, transparent);
+}

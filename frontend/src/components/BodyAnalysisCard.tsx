@@ -27,7 +27,7 @@ export function BodyAnalysisCard({ id }: { id: number | null }) {
   const analysis = useBodyAnalysis(id);
 
   return (
-    <section className={ui.card} aria-labelledby="body-analysis-title">
+    <section className={`${ui.card} ${ui.toneBrand}`} aria-labelledby="body-analysis-title">
       <h2 id="body-analysis-title" className={ui.cardTitle}>
         결과지 분석
         {analysis.data && <span className={styles.date}>{formatShortDate(analysis.data.measuredOn)} 측정</span>}

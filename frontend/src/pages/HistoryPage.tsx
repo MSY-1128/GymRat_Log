@@ -15,15 +15,15 @@ function useChartColors() {
   const { resolved } = useTheme();
   return useMemo(
     () => ({
-      intake: cssVar('--series-1') || '#2f74d8',
-      burn: cssVar('--series-2') || '#e5602e',
-      grid: cssVar('--chart-grid') || '#e8e6e0',
-      axis: cssVar('--chart-axis') || '#c9c5bb',
-      muted: cssVar('--text-muted') || '#56615b',
-      text: cssVar('--text') || '#14201b',
+      intake: cssVar('--series-1') || '#0078ff',
+      burn: cssVar('--series-2') || '#db631f',
+      grid: cssVar('--chart-grid') || '#dcebff',
+      axis: cssVar('--chart-axis') || '#b4c3ff',
+      muted: cssVar('--text-muted') || '#46649b',
+      text: cssVar('--text') || '#1e3269',
       surface: cssVar('--surface') || '#ffffff',
-      soft: cssVar('--surface-2') || '#f7f6f2',
-      border: cssVar('--border') || '#e3e0d8',
+      soft: cssVar('--surface-2') || '#f4f9ff',
+      border: cssVar('--border') || '#d2e1ff',
     }),
     [resolved],
   );
@@ -67,24 +67,24 @@ export function HistoryPage() {
       ) : (
         <>
           <div className={ui.grid3}>
-            <section className={ui.card}>
+            <section className={`${ui.card} ${ui.toneBlue} ${ui.tinted}`}>
               <h2 className={styles.statLabel}>기록한 날 평균 섭취</h2>
               <p className={styles.stat}>{avgConsumed == null ? '—' : `${formatKcal(avgConsumed)} kcal`}</p>
               <p className={styles.caption}>{recorded.length}일 기록</p>
             </section>
-            <section className={ui.card}>
+            <section className={`${ui.card} ${ui.tonePink} ${ui.tinted}`}>
               <h2 className={styles.statLabel}>7일 운동 소모 추정</h2>
               <p className={styles.stat}>{formatKcal(totalExercise)} kcal</p>
               <p className={styles.caption}>{days.reduce((a, d) => a + d.exerciseMinutes, 0)}분</p>
             </section>
-            <section className={ui.card}>
+            <section className={`${ui.card} ${ui.toneAmber} ${ui.tinted}`}>
               <h2 className={styles.statLabel}>현재 섭취 목표</h2>
               <p className={styles.stat}>{target == null ? '미설정' : `${formatKcal(target)} kcal`}</p>
               <p className={styles.caption}>설정에서 직접 지정</p>
             </section>
           </div>
 
-          <section className={ui.card} aria-labelledby="chart-title">
+          <section className={`${ui.card} ${ui.toneViolet}`} aria-labelledby="chart-title">
             <h2 id="chart-title" className={ui.cardTitle}>
               일별 섭취 · 운동 소모 (kcal)
             </h2>
@@ -117,7 +117,7 @@ export function HistoryPage() {
             <p className={styles.caption}>운동 소모는 섭취 목표에 더하지 않고 따로 표시해요.</p>
           </section>
 
-          <section className={ui.card} aria-labelledby="table-title">
+          <section className={`${ui.card} ${ui.toneTeal}`} aria-labelledby="table-title">
             <h2 id="table-title" className={ui.cardTitle}>
               일별 표
             </h2>

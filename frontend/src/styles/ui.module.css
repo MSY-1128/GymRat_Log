@@ -2,7 +2,7 @@
 
 .page {
   display: grid;
-  gap: 16px;
+  gap: 20px;
 }
 
 .pageHeader {
@@ -29,10 +29,23 @@
   line-height: 1.08;
 }
 
+/* 제목 아래 색 띠(앰버 → 핑크 → 슬레이트 블루) */
+.title::after {
+  content: '';
+  display: block;
+  width: 56px;
+  height: 5px;
+  margin-top: 12px;
+  border-radius: var(--radius-pill);
+  background: var(--brand-gradient);
+}
+
 .subtitle {
-  margin: 8px 0 0;
+  margin: 12px 0 0;
+  max-width: 72ch;
   color: var(--text-muted);
-  font-size: 15px;
+  font-size: var(--fs-body);
+  line-height: 1.65;
 }
 
 .card {
@@ -44,6 +57,54 @@
   box-shadow: var(--shadow);
   min-width: 0;
   animation: rise 0.45s var(--ease) both;
+}
+
+/* 카드 위쪽 색 띠: tone* 클래스로 화면·묶음마다 다른 색 */
+.card::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  /* 카드 모양(둥근 모서리) 그대로 위쪽 5px 띠만 보이게: 위 패딩만 남기고 안쪽은 가린다 */
+  padding-top: 5px;
+  border-radius: inherit;
+  background: var(--card-accent, transparent);
+  -webkit-mask:
+    linear-gradient(black 0 0) content-box,
+    linear-gradient(black 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(black 0 0) content-box exclude,
+    linear-gradient(black 0 0);
+  pointer-events: none;
+}
+
+.toneBlue {
+  --card-accent: var(--c-blue);
+  --card-tint: var(--c-blue-soft);
+}
+.toneAmber {
+  --card-accent: var(--c-amber);
+  --card-tint: var(--c-amber-soft);
+}
+.toneMint {
+  --card-accent: var(--c-mint);
+  --card-tint: var(--c-mint-soft);
+}
+.tonePink {
+  --card-accent: var(--c-pink);
+  --card-tint: var(--c-pink-soft);
+}
+.toneViolet {
+  --card-accent: var(--c-violet);
+  --card-tint: var(--c-violet-soft);
+}
+.toneTeal {
+  --card-accent: var(--c-teal);
+  --card-tint: var(--c-teal-soft);
+}
+.toneBrand {
+  --card-accent: var(--brand-gradient);
+  --card-tint: var(--c-violet-soft);
 }
 
 /* 히어로(에너지 요약) 카드만 살짝 강조 */
@@ -114,14 +175,15 @@
   display: grid;
   align-content: start;
   gap: 7px;
-  font-size: 13px;
+  font-size: var(--fs-small);
   font-weight: 600;
-  color: var(--text-muted);
+  color: var(--text);
 }
 
 .hint {
-  font-size: 12.5px;
+  font-size: var(--fs-micro);
   font-weight: 400;
+  line-height: 1.6;
   color: var(--text-muted);
   margin: 0;
 }
@@ -133,9 +195,10 @@
   border-radius: var(--radius-sm);
   background: var(--surface-2);
   color: var(--text);
-  font-size: 15px;
+  /* 16px 미만이면 iOS가 입력할 때 화면을 확대한다 */
+  font-size: 16px;
   font-weight: 500;
-  min-height: 46px;
+  min-height: 48px;
   transition:
     border-color 0.15s,
     background 0.15s;
@@ -151,7 +214,7 @@
 
 .input:focus-visible {
   background: var(--surface);
-  border-color: var(--text);
+  border-color: var(--primary);
 }
 
 .input[aria-invalid='true'] {
@@ -173,7 +236,7 @@ select.input {
 
 .fieldError {
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 500;
   margin: 0;
 }
@@ -187,9 +250,9 @@ select.input {
 }
 
 .fieldset legend {
-  font-size: 13px;
+  font-size: var(--fs-small);
   font-weight: 600;
-  color: var(--text-muted);
+  color: var(--text);
   margin-bottom: 8px;
   padding: 0;
 }
@@ -207,7 +270,7 @@ select.input {
   padding: 9px 14px;
   border: 1px solid var(--border);
   border-radius: 999px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
   cursor: pointer;
   background: var(--surface-2);
@@ -444,7 +507,8 @@ select.input {
 }
 
 .itemMeta {
-  font-size: 13px;
+  font-size: var(--fs-small);
+  line-height: 1.55;
   color: var(--text-muted);
 }
 
@@ -490,7 +554,8 @@ select.input {
   background: var(--warning-soft);
   border: 1px solid var(--warning-border);
   color: var(--text);
-  font-size: 14px;
+  font-size: 15px;
+  line-height: 1.65;
 }
 
 .info {
@@ -498,14 +563,15 @@ select.input {
   padding: 13px 16px;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  font-size: 14px;
+  font-size: 15px;
+  line-height: 1.65;
   color: var(--text-muted);
 }
 
 .status {
-  font-size: 14px;
+  font-size: var(--fs-small);
   font-weight: 600;
-  color: var(--accent-ink);
+  color: var(--ok);
   min-height: 1.4em;
   margin: 0;
 }
@@ -571,9 +637,38 @@ select.input {
   border: 0;
   background: none;
   padding: 0;
-  color: var(--accent-ink);
+  color: var(--link);
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+/* 색이 은은하게 깔린 카드(요약 숫자 타일 등): tone* 색을 위에서 아래로 */
+.tinted {
+  background: linear-gradient(180deg, var(--card-tint, var(--surface-2)) 0%, var(--surface) 75%);
+}
+
+/* 설명 상자 안의 글(계산 방법·주의 사항): 작게 몰아넣지 않고 읽기 좋게 */
+.info .hint,
+.notice .hint {
+  font-size: var(--fs-small);
+  line-height: 1.75;
+}
+
+.info .hint + .hint,
+.notice .hint + .hint {
+  margin-top: 6px;
+}
+
+/*
+ * 그리드 칸은 기본값(min-width: auto)이면 내용(그림·긴 버튼 줄)보다 좁아지지 않아 좁은 화면에서 카드 밖으로 넘친다.
+ * 공통 레이아웃의 칸은 줄어들 수 있게 한다.
+ */
+.page > *,
+.form > *,
+.grid2 > *,
+.grid3 > *,
+.row > * {
+  min-width: 0;
 }

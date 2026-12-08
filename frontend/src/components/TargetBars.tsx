@@ -98,7 +98,7 @@ export function TargetBars({
     .filter((l): l is LimitItem => l != null);
 
   return (
-    <section className={ui.card} aria-labelledby="targets-title" data-testid="target-bars">
+    <section className={`${ui.card} ${ui.toneViolet}`} aria-labelledby="targets-title" data-testid="target-bars">
       <div className={styles.head}>
         <h2 id="targets-title" className={styles.title}>
           목표

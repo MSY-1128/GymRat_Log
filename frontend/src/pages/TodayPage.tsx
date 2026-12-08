@@ -85,7 +85,7 @@ export function TodayPage() {
           </div>
 
           <div className={styles.main}>
-            <section className={ui.card} aria-labelledby="diary-title">
+            <section className={`${ui.card} ${ui.toneBlue}`} aria-labelledby="diary-title">
               <h2 id="diary-title" className={ui.cardTitle}>
                 다이어리
               </h2>
@@ -161,7 +161,7 @@ function EnergySummary({
   const balance = burned - s.consumedKcal;
 
   return (
-    <section className={`${ui.card} ${ui.cardHero} ${styles.energy}`} aria-labelledby="energy-title">
+    <section className={`${ui.card} ${ui.cardHero} ${ui.toneBrand} ${styles.energy}`} aria-labelledby="energy-title">
       <h2 id="energy-title" className={ui.cardTitle}>
         에너지 요약
       </h2>

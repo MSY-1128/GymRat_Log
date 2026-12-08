@@ -57,13 +57,13 @@ export function SettingsPage() {
         <ErrorState error={profile.error} onRetry={() => profile.refetch()} />
       ) : (
         <div className={ui.grid2}>
-          <section className={ui.card} aria-labelledby="profile-title">
+          <section className={`${ui.card} ${ui.toneViolet}`} aria-labelledby="profile-title">
             <h2 id="profile-title" className={ui.cardTitle}>
               프로필
             </h2>
             <ProfileForm profile={profile.data} />
           </section>
-          <section className={ui.card} aria-labelledby="calc-title">
+          <section className={`${ui.card} ${ui.toneBlue}`} aria-labelledby="calc-title">
             <h2 id="calc-title" className={ui.cardTitle}>
               계산 결과와 설명
             </h2>
@@ -105,10 +105,16 @@ export function SettingsPage() {
                     <dt>
                       단백질
                       <span className={ui.itemMeta}>
-                        {profile.data.macroTargets.proteinBasis === 'LEAN_MASS' ? ' · 제지방 기준' : ' · 체중 × 1.6g'}
+                        {profile.data.macroTargets.proteinBasis === 'LEAN_MASS'
+                          ? ` · ${profile.data.proteinGPerKgLean} g × 제지방량`
+                          : profile.data.proteinGPerKgLean != null
+                            ? ' · 체중 × 1.6g(체지방률을 기록하면 제지방 기준)'
+                            : ' · 체중 × 1.6g'}
                       </span>
                     </dt>
-                    <dd className={ui.itemKcal}>{formatKcal(profile.data.macroTargets.proteinG)} g</dd>
+                    <dd className={ui.itemKcal} data-testid="protein-target">
+                      {formatKcal(profile.data.macroTargets.proteinG)} g
+                    </dd>
                   </div>
                   <div className={ui.item}>
                     <dt>탄수화물</dt>
@@ -123,25 +129,17 @@ export function SettingsPage() {
                     </dd>
                   </div>
                 </dl>
-                {(profile.data.leanMassKg != null || profile.data.proteinGPerKgLean != null) && (
+                {profile.data.leanMassKg != null && (
                   <dl className={`${ui.list} ${ui.spaced}`}>
-                    {profile.data.leanMassKg != null && (
-                      <div className={ui.item}>
-                        <dt>
-                          제지방량
-                          <span className={ui.itemMeta}>
-                            {' · '}
-                            {formatShortDate(profile.data.leanMassMeasuredOn ?? '')} 측정
-                          </span>
-                        </dt>
-                        <dd className={ui.itemKcal}>{formatGram(profile.data.leanMassKg)} kg</dd>
-                      </div>
-                    )}
                     <div className={ui.item}>
-                      <dt>단백질 목표 ({profile.data.proteinGPerKgLean ?? '—'} g × 제지방량)</dt>
-                      <dd className={ui.itemKcal} data-testid="protein-target">
-                        {profile.data.proteinTargetG == null ? '체지방률 기록 필요' : `${formatKcal(profile.data.proteinTargetG)} g`}
-                      </dd>
+                      <dt>
+                        제지방량
+                        <span className={ui.itemMeta}>
+                          {' · '}
+                          {formatShortDate(profile.data.leanMassMeasuredOn ?? '')} 측정
+                        </span>
+                      </dt>
+                      <dd className={ui.itemKcal}>{formatGram(profile.data.leanMassKg)} kg</dd>
                     </div>
                   </dl>
                 )}
@@ -408,7 +406,7 @@ function DisplaySettings() {
   const columnId = useId();
 
   return (
-    <section className={ui.card} aria-labelledby="display-title">
+    <section className={`${ui.card} ${ui.toneAmber}`} aria-labelledby="display-title">
       <h2 id="display-title" className={ui.cardTitle}>
         화면 표시
       </h2>
