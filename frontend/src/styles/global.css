@@ -266,6 +266,18 @@
 
 html {
   background: var(--bg);
+  /* 스크롤 잠금(모달)으로 스크롤바가 사라져도 화면이 옆으로 밀리지 않게 자리를 남겨 둔다 */
+  scrollbar-gutter: stable;
+}
+
+/* 모달(음식 추가 창 등)이 열려 있는 동안 뒤 페이지는 스크롤되지 않는다 */
+html[data-scroll-lock] {
+  overflow: hidden;
+}
+
+html[data-scroll-lock] body {
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 body {

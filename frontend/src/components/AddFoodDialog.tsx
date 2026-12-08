@@ -80,6 +80,9 @@ function ModalShell({
   useEffect(() => {
     const d = ref.current;
     const opener = document.activeElement as HTMLElement | null;
+    // 열려 있는 동안 뒤 페이지 스크롤을 잠근다(창 안 스크롤이 바깥으로 넘어가지 않게)
+    const root = document.documentElement;
+    root.dataset.scrollLock = '';
     if (d && !d.open) {
       if (typeof d.showModal === 'function') d.showModal();
       else d.setAttribute('open', '');
@@ -88,8 +91,9 @@ function ModalShell({
     }
     return () => {
       if (d?.open && typeof d.close === 'function') d.close();
-      // 열기 전 위치로 포커스 복귀
-      if (opener && opener.isConnected) opener.focus();
+      delete root.dataset.scrollLock;
+      // 열기 전 위치로 포커스 복귀(페이지가 그 자리로 튀지 않게)
+      if (opener && opener.isConnected) opener.focus({ preventScroll: true });
     };
   }, []);
 

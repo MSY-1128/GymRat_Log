@@ -344,6 +344,9 @@ describe('음식 추가 창 닫힘', () => {
     await user.click(await screen.findByRole('button', { name: '음식 추가' }));
     const dialog = await screen.findByRole('dialog', { name: '음식 추가' });
 
+    // 열려 있는 동안 뒤 페이지 스크롤 잠금
+    expect(document.documentElement).toHaveAttribute('data-scroll-lock');
+
     // 창 자체(배경 포함)를 눌러도 닫히지 않는다
     await user.click(dialog);
     expect(screen.getByRole('dialog', { name: '음식 추가' })).toBeInTheDocument();
@@ -358,6 +361,7 @@ describe('음식 추가 창 닫힘', () => {
     // 닫기는 × 버튼으로
     await user.click(within(dialog).getByRole('button', { name: '닫기' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.documentElement).not.toHaveAttribute('data-scroll-lock');
   });
 });
 
