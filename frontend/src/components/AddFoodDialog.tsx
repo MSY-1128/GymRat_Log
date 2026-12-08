@@ -160,6 +160,8 @@ function DialogBody({
   const [unit, setUnit] = useState<Unit>('g');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState('');
+  /** 위쪽 검색칸에서 식약처 DB 탭으로 넘기는 검색(nonce가 바뀔 때마다 검색) */
+  const [mfdsQuery, setMfdsQuery] = useState({ text: '', nonce: 0 });
   /** 양을 식당 1인분 대략값으로 채웠는지 */
   const [portionNote, setPortionNote] = useState(false);
   const [custom, setCustom] = useState(false);
@@ -282,12 +284,24 @@ function DialogBody({
       amountRef.current?.select();
       return;
     }
-    onEnter(() => {
-      const value = searchRef.current?.value.trim() ?? '';
-      setInstant(value);
-      setPage(0);
-      if (tab === 'recent' && value !== '' && options.length === 0) changeTab('all');
-    })(e);
+    onEnter(runSearch)(e);
+  };
+
+  /**
+   * 검색 버튼·Enter: 지금 칸에 있는 검색어로 바로 찾는다(입력 대기 없이).
+   * 식약처 DB 탭이면 그 검색어로 식약처 DB를 찾는다.
+   */
+  const runSearch = () => {
+    const value = searchRef.current?.value.trim() ?? '';
+    if (tab === 'mfds') {
+      if (value !== '') setMfdsQuery((m) => ({ text: value, nonce: m.nonce + 1 }));
+      return;
+    }
+    setInstant(value);
+    setPage(0);
+    if (tab === 'recent' && value !== '' && !(recent.data ?? []).some((x) => x.food.name.includes(value))) {
+      changeTab('all');
+    }
   };
 
   const loading = tab === 'recent' ? recent.isPending : tab === 'mfds' ? false : list.isPending;
@@ -311,6 +325,7 @@ function DialogBody({
         </div>
         <div className={ui.field}>
           <label htmlFor={searchId}>음식 검색</label>
+          <div className={styles.searchRow}>
           <input
             ref={searchRef}
             id={searchId}
@@ -332,6 +347,10 @@ function DialogBody({
             onKeyDown={onSearchKey}
             aria-invalid={errors.foodId ? true : undefined}
           />
+          <button type="button" className={ui.secondary} onClick={runSearch} disabled={text.trim() === ''}>
+            검색
+          </button>
+          </div>
         </div>
         <div className={styles.tabRow}>
           <div className={ui.segments} role="tablist" aria-label="음식 목록" id={tabsId}>
@@ -390,6 +409,8 @@ function DialogBody({
       <div className={styles.results} role="tabpanel" aria-label={TABS.find((t) => t.value === tab)?.label}>
         {tab === 'mfds' ? (
           <ExternalFoodSearch
+            // 위쪽 검색칸의 검색어를 이어받는다(처음엔 칸에만 채우고, Enter·검색 버튼이면 바로 찾음)
+            query={{ text: mfdsQuery.nonce > 0 ? mfdsQuery.text : text, nonce: mfdsQuery.nonce }}
             onImported={(f, restaurantGrams) => {
               choose(f, undefined, restaurantGrams);
               amountRef.current?.focus();

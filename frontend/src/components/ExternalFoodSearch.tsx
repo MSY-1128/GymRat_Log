@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError } from '../api/client';
 import { useBarcodeLookup, useDeleteFood, useExternalFoods, useImportFood } from '../api/hooks';
 import type { BarcodeLookup, ExternalFood, Food, MfdsKind } from '../api/types';
@@ -14,6 +14,11 @@ interface Props {
   onImported: (food: Food, restaurantGrams: number | null) => void;
   /** 가져온 음식을 지웠을 때(선택돼 있었다면 풀기 위해) */
   onRemoved?: (foodId: number) => void;
+  /**
+   * 바깥 검색칸(음식 추가 창 위쪽)에서 넘겨받은 검색어. text는 처음 칸에 채워 두고,
+   * nonce가 바뀔 때마다(바깥에서 Enter·검색 버튼) 그 검색어로 바로 찾는다.
+   */
+  query?: { text: string; nonce: number };
 }
 
 type Mode = 'name' | 'barcode';
@@ -37,8 +42,13 @@ const MATCH_NOTE: Record<BarcodeLookup['match'], string> = {
 };
 
 /** 식약처 식품영양성분DB(이름·브랜드) 또는 바코드(식품안전나라)로 찾아 내 음식으로 가져와 바로 선택. */
-export function ExternalFoodSearch({ onImported, onRemoved }: Props) {
+export function ExternalFoodSearch({ onImported, onRemoved, query }: Props) {
   const [mode, setMode] = useState<Mode>('name');
+  // 바깥에서 검색하면 이름 검색으로
+  const nonce = query?.nonce ?? 0;
+  useEffect(() => {
+    if (nonce > 0) setMode('name');
+  }, [nonce]);
   const [status, setStatus] = useState('');
   const [importError, setImportError] = useState('');
   const importFood = useImportFood();
@@ -112,7 +122,7 @@ export function ExternalFoodSearch({ onImported, onRemoved }: Props) {
       </div>
 
       {mode === 'name' ? (
-        <NameSearch onPick={pick} onRemove={remove} onSubmit={reset} busy={busy} />
+        <NameSearch onPick={pick} onRemove={remove} onSubmit={reset} busy={busy} query={query} />
       ) : (
         <BarcodeSearch onPick={pick} onRemove={remove} onSubmit={reset} busy={busy} />
       )}
@@ -138,16 +148,34 @@ interface SearchProps {
   onRemove: (item: ExternalFood) => void;
   onSubmit: () => void;
   busy: boolean;
+  query?: Props['query'];
 }
 
-function NameSearch({ onPick, onRemove, onSubmit, busy }: SearchProps) {
-  const [text, setText] = useState('');
+function NameSearch({ onPick, onRemove, onSubmit, busy, query }: SearchProps) {
+  const [text, setText] = useState(query?.text ?? '');
   const [maker, setMaker] = useState('');
   const [kind, setKind] = useState<MfdsKind>('GENERIC');
   const [search, setSearch] = useState({ q: '', maker: '', kind: 'GENERIC' as MfdsKind, page: 0 });
   const result = useExternalFoods(search.q, search.page, search.kind, search.maker);
   const id = useId();
   const active = search.q !== '' || search.maker !== '';
+
+  // 바깥 검색칸에서 Enter·검색 버튼: 그 검색어로 바로 찾는다(브랜드·범위는 지금 고른 값 그대로)
+  const outerNonce = query?.nonce ?? 0;
+  const outerText = query?.text ?? '';
+  useEffect(() => {
+    if (outerNonce === 0) return;
+    const q = outerText.trim();
+    if (q === '') return;
+    setText(q);
+    onSubmit();
+    const m = maker.trim();
+    const k = m && kind === 'GENERIC' ? 'BRAND' : kind;
+    setKind(k);
+    setSearch({ q, maker: m, kind: k, page: 0 });
+    // 검색어·범위가 바뀔 때가 아니라 바깥에서 검색할 때(nonce)만 실행한다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [outerNonce]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();

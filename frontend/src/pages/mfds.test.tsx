@@ -381,3 +381,65 @@ describe('느린 식약처 응답', () => {
     expect(screen.getByText("'현미밥'을(를) 내 음식에 추가하고 선택했어요.")).toBeInTheDocument();
   });
 });
+
+describe('검색 버튼·Enter', () => {
+  it('searches my foods right away with the 검색 button and with Enter', async () => {
+    const { state } = createFakeServer();
+    const user = userEvent.setup();
+    renderWithProviders(<App />, `/meals?date=${DAY}`);
+    await user.click(await screen.findByRole('button', { name: '음식 추가' }));
+    const dialog = await screen.findByRole('dialog', { name: '음식 추가' });
+    await user.click(within(dialog).getByRole('tab', { name: '전체' }));
+    expect(await within(dialog).findByRole('radio', { name: /현미밥/ })).toBeInTheDocument();
+
+    // 검색 버튼: 입력 대기 없이 바로 조회
+    const search = within(dialog).getByLabelText('음식 검색');
+    expect(within(dialog).getByRole('button', { name: '검색' })).toBeDisabled();
+    await user.type(search, '닭가');
+    await user.click(within(dialog).getByRole('button', { name: '검색' }));
+    await waitFor(() => expect(state.calls.some((c) => c.path === '/foods' && c.body === undefined)).toBe(true));
+    await waitFor(() => expect(within(dialog).queryByRole('radio', { name: /현미밥/ })).not.toBeInTheDocument());
+    expect(within(dialog).getByRole('radio', { name: /닭가슴살/ })).toBeInTheDocument();
+
+    // Enter도 같다
+    await user.clear(search);
+    await user.type(search, '현미{Enter}');
+    expect(await within(dialog).findByRole('radio', { name: /현미밥/ })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('radio', { name: /닭가슴살/ })).not.toBeInTheDocument();
+    // 식단은 추가되지 않는다
+    expect(state.calls.some((c) => c.method === 'POST' && c.path === '/meals')).toBe(false);
+  });
+
+  it('uses the top search box for the 식약처 DB tab with Enter or the 검색 button', async () => {
+    const { state } = createFakeServer();
+    state.external = [ext({})];
+    const user = userEvent.setup();
+    renderWithProviders(<App />, `/meals?date=${DAY}`);
+    await user.click(await screen.findByRole('button', { name: '음식 추가' }));
+    const dialog = await screen.findByRole('dialog', { name: '음식 추가' });
+    const top = within(dialog).getByLabelText('음식 검색');
+    await user.type(top, '현미밥');
+    await user.click(within(dialog).getByRole('tab', { name: '식약처 DB' }));
+
+    // 탭으로 옮기면 검색어가 채워져 있지만 외부 API는 아직 부르지 않는다
+    const form = within(dialog).getByRole('search', { name: '식약처 식품영양성분DB 검색' });
+    expect(within(form).getByLabelText('식약처 DB 검색어')).toHaveValue('현미밥');
+    expect(state.calls.some((c) => c.path === '/foods/external')).toBe(false);
+
+    // 위쪽 칸에서 Enter → 식약처 DB 검색
+    await user.click(top);
+    await user.keyboard('{Enter}');
+    expect(await within(dialog).findByRole('list', { name: '식약처 DB 검색 결과' })).toBeInTheDocument();
+    expect(state.calls.filter((c) => c.path === '/foods/external')).toHaveLength(1);
+
+    // 위쪽 검색 버튼도 같다(다른 검색어)
+    state.external = [ext({}), ext({ externalCode: 'D2', name: '보리밥' })];
+    await user.clear(top);
+    await user.type(top, '보리밥');
+    const searchButtons = within(dialog).getAllByRole('button', { name: '검색' });
+    await user.click(searchButtons[0]!);
+    await waitFor(() => expect(state.calls.filter((c) => c.path === '/foods/external')).toHaveLength(2));
+    expect(within(form).getByLabelText('식약처 DB 검색어')).toHaveValue('보리밥');
+    expect(await within(dialog).findByRole('button', { name: '보리밥 가져와서 선택' })).toBeInTheDocument();
+  });
+});

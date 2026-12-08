@@ -3,6 +3,7 @@ import { addDays, isValidDateString, parseLocalDate, toLocalDateString } from '.
 import { formatGram, formatKcal } from './format';
 import { dropDateParamOnLoad } from './useSelectedDate';
 import { groupByName, restaurantPortion } from './mfdsMenu';
+import { installComposingEnterSubmit } from './enterKey';
 import type { ExternalFood } from '../api/types';
 
 describe('date utils (local, no UTC shift)', () => {
@@ -85,5 +86,42 @@ describe('mfdsMenu', () => {
     expect(restaurantPortion(item({ servingGrams: 100, restaurant: true }))).toBeNull();
     expect(restaurantPortion(item({ servingGrams: 30, dbClassName: '상용제품' }))).toBeNull();
     expect(restaurantPortion(item({ servingGrams: 30, category: '과자류' }))).toBeNull();
+  });
+});
+
+describe('installComposingEnterSubmit', () => {
+  it('submits a form once after a Korean-composing Enter, and leaves handled Enter alone', async () => {
+    installComposingEnterSubmit();
+    const form = document.createElement('form');
+    const input = document.createElement('input');
+    form.append(input);
+    document.body.append(form);
+    let submits = 0;
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submits++;
+    });
+
+    const composingEnter = new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true });
+    input.dispatchEvent(composingEnter);
+    expect(composingEnter.defaultPrevented).toBe(true);
+    expect(submits).toBe(0);
+    input.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
+    expect(submits).toBe(1);
+    // 안전장치 타이머가 지나도 두 번 제출하지 않는다
+    await new Promise((r) => setTimeout(r, 350));
+    expect(submits).toBe(1);
+
+    // compositionend가 먼저 지나간 브라우저: 잠시 뒤 한 번 제출
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 350));
+    expect(submits).toBe(2);
+
+    // 칸에서 이미 처리한 Enter(defaultPrevented)는 건드리지 않는다
+    input.addEventListener('keydown', (e) => e.preventDefault(), { once: true });
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }));
+    await new Promise((r) => setTimeout(r, 350));
+    expect(submits).toBe(2);
+    form.remove();
   });
 });
