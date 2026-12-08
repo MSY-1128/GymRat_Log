@@ -96,6 +96,22 @@ class MfdsIntegrationTest {
     }
 
     @Test
+    void retriesWithStandardSpellingWhenNothingFound() throws Exception {
+        stubSearch("돈까스", "품목대표", List.of(), 0);
+        stubSearch("돈가스", "품목대표",
+                List.of(row("D111-1", "돈가스", "100g", "280", "20", "15", "16", "200")), 1);
+
+        mvc.perform(get("/api/v1/foods/external").param("q", "돈까스"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.searchedAs").value("돈가스"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].name").value("돈가스"));
+        // 결과가 있으면 바꾸지 않는다
+        mvc.perform(get("/api/v1/foods/external").param("q", "돈가스"))
+                .andExpect(jsonPath("$.searchedAs").value(nullValue()));
+    }
+
+    @Test
     void restaurantMenusByBrand() throws Exception {
         when(client.search(argThat((MfdsQuery mq) -> mq != null && mq.foodName() == null
                 && "맥도날드".equals(mq.makerName()) && "상용제품".equals(mq.dbClassName())), anyInt(), anyInt()))

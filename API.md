@@ -67,7 +67,7 @@
 | PUT | /foods/{id}/favorite | 즐겨찾기 켜기. 결과는 음식(`favorite: true`). 지웠던 음식이면 목록에 되살린다 |
 | DELETE | /foods/{id}/favorite | 즐겨찾기 끄기 |
 | POST | /foods | `name`, `kcal`, `carbsG`, `proteinG`, `fatG`(100g 기준), `servingGrams`(nullable), 선택 `sugarsG`(0~100), `sodiumMg`(0~40000), `saturatedFatG`(0~100) |
-| GET | /foods/external?q=&page=0&kind=GENERIC&maker= | 식약처 식품영양성분DB 검색. `kind`: `ALL`·`GENERIC`(일반 음식)·`BRAND`(외식·브랜드 메뉴), `maker`: 브랜드명 |
+| GET | /foods/external?q=&page=0&kind=GENERIC&maker= | 식약처 식품영양성분DB 검색. `kind`: `ALL`·`GENERIC`(일반 음식)·`BRAND`(외식·브랜드 메뉴), `maker`: 브랜드명. 결과 `{items, page, size, totalElements, excluded, searchedAs}`. 첫 페이지 결과가 0건이면 흔한 표기를 DB 표기로 바꿔(돈까스→돈가스, 찌게→찌개, 짜장↔자장 등, 최대 2번) 다시 찾고, 바꾼 표기를 `searchedAs`에 담는다(바꾸지 않았으면 null) |
 | GET | /foods/barcode/{code} | 식품안전나라 바코드 조회. `{barcode, product, match, items}` |
 | POST | /foods/import | `externalCode`. 검색·조회 결과의 식품을 내 음식으로 가져온다. 지웠던 식품이면 목록에 되살린다 |
 | DELETE | /foods/{id} | 204. 내 음식 목록에서 지운다. 지난 식단 기록은 그대로 남는다 |

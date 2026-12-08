@@ -189,6 +189,8 @@ export function createFakeServer() {
     /** 줄여야 할 부분 안내(테스트가 넣는다) */
     limitAdvice: [] as LimitAdvice[],
     nextId: 100,
+    /** 식약처 검색 응답을 이만큼(ms) 늦춘다(실제 외부 API처럼 느릴 때) */
+    externalDelayMs: 0,
     /** 특정 경로에 대해 다음 N번 강제로 실패시킨다. */
     failures: new Map<string, { count: number; status: number; body: unknown }>(),
     calls: [] as { method: string; path: string; body: unknown; csrf?: string }[],
@@ -452,15 +454,25 @@ export function createFakeServer() {
       return json(200, { ...food, favorite: method === 'PUT' });
     }
     if (method === 'GET' && path === '/foods/external') {
+      if (state.externalDelayMs > 0) await new Promise((r) => setTimeout(r, state.externalDelayMs));
       const q = url.searchParams.get('q') ?? '';
       const maker = url.searchParams.get('maker') ?? '';
       // 내 음식에서 지운 식품은 가져오지 않은 것으로 보인다
-      const items = state.external
-        .filter((f) => f.name.includes(q) && (f.makerName ?? '').includes(maker))
-        .map((f) =>
-          f.importedFoodId != null && state.hiddenFoods.has(f.importedFoodId) ? { ...f, importedFoodId: null } : f,
-        );
-      return json(200, { items, page: 0, size: 20, totalElements: items.length, excluded: 0 });
+      const find = (name: string) =>
+        state.external
+          .filter((f) => f.name.includes(name) && (f.makerName ?? '').includes(maker))
+          .map((f) =>
+            f.importedFoodId != null && state.hiddenFoods.has(f.importedFoodId) ? { ...f, importedFoodId: null } : f,
+          );
+      let items = find(q);
+      // 서버(MfdsSpelling)처럼 결과가 없으면 표준 표기로 다시 찾는다(테스트용 일부)
+      let searchedAs: string | null = null;
+      const alt = q.replace('돈까스', '돈가스').replace('찌게', '찌개');
+      if (items.length === 0 && alt !== q) {
+        items = find(alt);
+        if (items.length) searchedAs = alt;
+      }
+      return json(200, { items, page: 0, size: 20, totalElements: items.length, excluded: 0, searchedAs });
     }
     if (method === 'GET' && path.startsWith('/foods/barcode/')) {
       const code = path.slice('/foods/barcode/'.length);

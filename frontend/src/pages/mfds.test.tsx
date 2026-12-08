@@ -282,3 +282,98 @@ describe('식약처 DB 연동', () => {
     expect(await screen.findByText('이 바코드로 등록된 제품을 찾지 못했어요. 숫자를 다시 확인해 주세요.')).toBeInTheDocument();
   });
 });
+
+describe('가게 메뉴 대략값', () => {
+  it('retries with the standard spelling and says so', async () => {
+    const { state } = createFakeServer();
+    state.external = [ext({ externalCode: 'D111-1', name: '돈가스', category: '튀김류', kcal: 280, servingGrams: 200 })];
+    const user = userEvent.setup();
+    const form = await openMfds(user);
+    await user.type(within(form).getByLabelText('식약처 DB 검색어'), '돈까스{Enter}');
+    expect(await screen.findByTestId('searched-as')).toHaveTextContent("'돈까스' 결과가 없어 '돈가스'(으)로 찾았어요.");
+    expect(within(screen.getByRole('list', { name: '식약처 DB 검색 결과' })).getByText('돈가스')).toBeInTheDocument();
+  });
+
+  it('shows the median as the representative value and the rest on demand', async () => {
+    const { state } = createFakeServer();
+    state.external = [
+      ext({ externalCode: 'K1', name: '김치찌개', category: '찌개 및 전골류', kcal: 19, servingGrams: 200 }),
+      ext({ externalCode: 'K2', name: '김치찌개', category: '찌개 및 전골류', kcal: 61, servingGrams: 400 }),
+      ext({ externalCode: 'K3', name: '김치찌개', category: '찌개 및 전골류', kcal: 35, servingGrams: 300 }),
+    ];
+    const user = userEvent.setup();
+    const form = await openMfds(user);
+    await user.type(within(form).getByLabelText('식약처 DB 검색어'), '김치찌개{Enter}');
+    const results = await screen.findByRole('list', { name: '식약처 DB 검색 결과' });
+
+    // 대표값 = 100g 열량 가운데(35kcal) 하나만 먼저 보인다
+    const reps = within(results).getAllByText('대표값');
+    expect(reps).toHaveLength(1);
+    expect(within(results).getByText(/같은 이름 3건 중 100g 열량이 가운데인 값/)).toBeInTheDocument();
+    expect(within(results).getByText(/100g당 35 kcal/)).toBeVisible();
+    const others = within(results).getByRole('list', { name: '김치찌개 다른 값', hidden: true });
+    expect(others.closest('li')).not.toBeVisible();
+
+    await user.click(within(results).getByRole('button', { name: '다른 값 2개 보기' }));
+    expect(within(results).getByRole('list', { name: '김치찌개 다른 값' })).toBeVisible();
+    expect(within(results).getByText(/100g당 19 kcal/)).toBeVisible();
+    expect(within(results).getByRole('button', { name: '다른 값 접기' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('starts with a restaurant portion when the source serving is much smaller', async () => {
+    const { state } = createFakeServer();
+    state.external = [ext({ externalCode: 'J1', name: '제육볶음', category: '볶음류', kcal: 151, servingGrams: 100 })];
+    const user = userEvent.setup();
+    const form = await openMfds(user);
+    await user.type(within(form).getByLabelText('식약처 DB 검색어'), '제육볶음{Enter}');
+    const results = await screen.findByRole('list', { name: '식약처 DB 검색 결과' });
+    expect(within(results).getByText(/식당 1인분 ≈ 250g\(대략값\) · 약 378 kcal/)).toBeInTheDocument();
+
+    await user.click(within(results).getByRole('button', { name: '제육볶음 가져와서 선택' }));
+    const dialog = screen.getByRole('dialog', { name: '음식 추가' });
+    await waitFor(() => expect(within(dialog).getByLabelText('섭취량 (g)')).toHaveValue(250));
+    expect(within(dialog).getByTestId('add-preview')).toHaveTextContent('식당 1인분 대략값으로 넣었어요');
+  });
+});
+
+describe('음식 추가 창 닫힘', () => {
+  it('does not close on a stray click and clears the search with Esc instead of closing', async () => {
+    createFakeServer();
+    const user = userEvent.setup();
+    renderWithProviders(<App />, `/meals?date=${DAY}`);
+    await user.click(await screen.findByRole('button', { name: '음식 추가' }));
+    const dialog = await screen.findByRole('dialog', { name: '음식 추가' });
+
+    // 창 자체(배경 포함)를 눌러도 닫히지 않는다
+    await user.click(dialog);
+    expect(screen.getByRole('dialog', { name: '음식 추가' })).toBeInTheDocument();
+
+    // 검색어가 있을 때 Esc는 검색어만 지운다
+    const search = within(dialog).getByLabelText('음식 검색');
+    await user.type(search, '닭가슴');
+    await user.keyboard('{Escape}');
+    expect(search).toHaveValue('');
+    expect(screen.getByRole('dialog', { name: '음식 추가' })).toBeInTheDocument();
+
+    // 닫기는 × 버튼으로
+    await user.click(within(dialog).getByRole('button', { name: '닫기' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('느린 식약처 응답', () => {
+  it('selects the imported food right away without waiting for the search to refresh', async () => {
+    const { state } = createFakeServer();
+    state.external = [ext({})];
+    const user = userEvent.setup();
+    const form = await openMfds(user);
+    await user.type(within(form).getByLabelText('식약처 DB 검색어'), '현미밥{Enter}');
+    const results = await screen.findByRole('list', { name: '식약처 DB 검색 결과' });
+    // 가져온 뒤 검색 결과를 다시 받는 요청이 오래 걸려도
+    state.externalDelayMs = 4000;
+    await user.click(within(results).getByRole('button', { name: '현미밥 가져와서 선택' }));
+    // 음식은 바로 선택된다(기본 findBy 대기 1초 안)
+    expect(await screen.findByText('현미밥', { selector: 'strong' })).toBeInTheDocument();
+    expect(screen.getByText("'현미밥'을(를) 내 음식에 추가하고 선택했어요.")).toBeInTheDocument();
+  });
+});

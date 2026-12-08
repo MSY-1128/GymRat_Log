@@ -59,10 +59,25 @@ public class MfdsFoodService {
         }
         MfdsSearchResult raw = client.search(MfdsQuery.byName(keyword, kind.dbClassName(), makerName), page + 1,
                 PAGE_SIZE);
+        // 결과가 없으면 흔한 표기를 DB 표기로 바꿔 다시 찾는다(예: 돈까스 → 돈가스)
+        String searchedAs = null;
+        if (raw.totalCount() == 0 && page == 0) {
+            for (String alt : MfdsSpelling.alternatives(keyword)) {
+                MfdsSearchResult retry = client.search(MfdsQuery.byName(alt, kind.dbClassName(), makerName), 1,
+                        PAGE_SIZE);
+                if (retry.totalCount() > 0) {
+                    raw = retry;
+                    searchedAs = alt;
+                    break;
+                }
+            }
+        }
+        String effective = searchedAs == null ? keyword : searchedAs;
         MfdsFoodMapper.Result mapped = MfdsFoodMapper.mapAll(raw.items());
-        List<MfdsFoodCandidate> ranked = keyword.isEmpty() ? mapped.candidates()
-                : MfdsFoodMapper.rank(keyword, mapped.candidates());
-        return new ExternalFoodPage(toResponses(userId, ranked), page, PAGE_SIZE, raw.totalCount(), mapped.excluded());
+        List<MfdsFoodCandidate> ranked = effective.isEmpty() ? mapped.candidates()
+                : MfdsFoodMapper.rank(effective, mapped.candidates());
+        return new ExternalFoodPage(toResponses(userId, ranked), page, PAGE_SIZE, raw.totalCount(), mapped.excluded(),
+                searchedAs);
     }
 
     /**

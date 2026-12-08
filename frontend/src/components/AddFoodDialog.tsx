@@ -103,10 +103,12 @@ function ModalShell({
         e.preventDefault();
         onClose();
       }}
-      onClick={(e) => {
-        // 바깥(배경) 클릭으로 닫기
-        if (e.target === ref.current) onClose();
+      onKeyDown={(e) => {
+        // 한글 조합 중 누른 Esc는 조합 취소일 뿐이므로 창을 닫지 않는다(어느 입력칸이든)
+        if (e.key === 'Escape' && e.nativeEvent.isComposing) e.preventDefault();
       }}
+      // 바깥(배경) 클릭으로는 닫지 않는다. 입력칸에서 글자를 드래그하다 창 밖에서 손을 떼거나
+      // 모바일 시트 가장자리를 눌러도 '창 클릭'으로 잡혀 작성 중인 내용이 사라졌다. 닫기는 × 버튼과 Esc만.
     >
       <DialogBody
         titleId={titleId}
@@ -154,6 +156,8 @@ function DialogBody({
   const [unit, setUnit] = useState<Unit>('g');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState('');
+  /** 양을 식당 1인분 대략값으로 채웠는지 */
+  const [portionNote, setPortionNote] = useState(false);
   const [custom, setCustom] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
@@ -194,10 +198,15 @@ function DialogBody({
   const grams = Math.round((effectiveUnit === 'serving' && servingGrams != null ? n * servingGrams : n) * 10) / 10;
 
   /** 고르면 양을 맞춘다: 최근 음식은 지난번 양, 1인분이 있으면 1인분, 아니면 100g */
-  const choose = (f: Picked, last?: Option['last']) => {
+  const choose = (f: Picked, last?: Option['last'], restaurantGrams?: number | null) => {
     setFood(f);
     setErrors((e) => ({ ...e, foodId: '' }));
-    if (last) {
+    setPortionNote(restaurantGrams != null);
+    if (restaurantGrams != null) {
+      // 원본 1인분이 식당 양보다 많이 작은 메뉴: 식당 1인분(대략값)으로 시작
+      setUnit('g');
+      setAmount(String(restaurantGrams));
+    } else if (last) {
       setUnit('g');
       setAmount(String(last.grams));
     } else if (f.servingGrams != null) {
@@ -250,6 +259,17 @@ function DialogBody({
 
   /** 검색 중 Tab: 첫 결과를 고르고 양 칸으로 */
   const onSearchKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    // Esc: 검색어가 있으면 검색어만 지운다(창은 닫지 않음). 한글 조합 중 Esc도 창을 닫지 않는다
+    if (e.key === 'Escape' && (e.nativeEvent.isComposing || text !== '')) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.nativeEvent.isComposing) {
+        setText('');
+        setInstant(null);
+        setPage(0);
+      }
+      return;
+    }
     const first = options[0];
     if (e.key === 'Tab' && !e.shiftKey && text.trim() !== '' && first && tab !== 'mfds') {
       e.preventDefault();
@@ -366,8 +386,8 @@ function DialogBody({
       <div className={styles.results} role="tabpanel" aria-label={TABS.find((t) => t.value === tab)?.label}>
         {tab === 'mfds' ? (
           <ExternalFoodSearch
-            onImported={(f) => {
-              choose(f);
+            onImported={(f, restaurantGrams) => {
+              choose(f, undefined, restaurantGrams);
               amountRef.current?.focus();
             }}
             onRemoved={(id) => setFood((cur) => (cur?.id === id ? null : cur))}
@@ -549,6 +569,7 @@ function DialogBody({
               {preview.sugarsG != null && ` 당 ${formatLimit(preview.sugarsG * r, 'g')}`}
               {preview.sodiumMg != null && ` · 나트륨 ${formatLimit(preview.sodiumMg * r, 'mg')}`}
               {preview.volumeBased && ' · 1mL ≈ 1g으로 계산해요.'}
+              {portionNote && ' · 식당 1인분 대략값으로 넣었어요(가게마다 달라요).'}
             </>
           ) : food ? (
             '기존 기록은 저장 당시의 영양값을 유지해요. 음식을 바꾸면 새 값이 적용돼요.'

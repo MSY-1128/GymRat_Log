@@ -145,6 +145,8 @@ export interface ExternalFood {
 export interface ExternalFoodPage extends Page<ExternalFood> {
   /** 이 페이지에서 데이터 부족·오류로 제외한 건수 */
   excluded: number;
+  /** 원래 검색어로 결과가 없어 바꿔 찾은 표기(예: 돈까스 → 돈가스). 없으면 null */
+  searchedAs?: string | null;
 }
 
 /** 바코드로 찾은 제품(식품안전나라). 영양성분은 items에 있다. */

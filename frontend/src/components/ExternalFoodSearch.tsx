@@ -1,15 +1,17 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError } from '../api/client';
 import { useBarcodeLookup, useDeleteFood, useExternalFoods, useImportFood } from '../api/hooks';
 import type { BarcodeLookup, ExternalFood, Food, MfdsKind } from '../api/types';
 import { submitOnEnter } from '../lib/enterKey';
 import { formatAmount, formatGram, formatKcal } from '../lib/format';
+import { groupByName, restaurantPortion, type MenuGroup } from '../lib/mfdsMenu';
 import ui from '../styles/ui.module.css';
 import { Empty, ErrorState, errorMessage, Loading } from './QueryState';
 import styles from './ExternalFoodSearch.module.css';
 
 interface Props {
-  onImported: (food: Food) => void;
+  /** restaurantGrams: 원본 1인분이 식당 양보다 많이 작을 때 제안하는 식당 1인분(대략값, g) */
+  onImported: (food: Food, restaurantGrams: number | null) => void;
   /** 가져온 음식을 지웠을 때(선택돼 있었다면 풀기 위해) */
   onRemoved?: (foodId: number) => void;
 }
@@ -67,7 +69,7 @@ export function ExternalFoodSearch({ onImported, onRemoved }: Props) {
     importFood.mutate(item.externalCode, {
       onSuccess: (food) => {
         setStatus(`'${food.name}'을(를) 내 음식에 추가하고 선택했어요.`);
-        onImported(food);
+        onImported(food, restaurantPortion(item));
       },
       onError: (err) => {
         setImportError(errorMessage(err));
@@ -221,7 +223,8 @@ function NameSearch({ onPick, onRemove, onSubmit, busy }: SearchProps) {
         </fieldset>
       </form>
 
-      {!active ? null : result.isPending ? (
+      {/* 새 검색(첫 페이지)은 이전 결과를 남기지 않고 불러오는 중으로 보여 준다. 이전 결과에 새 검색어 안내가 붙지 않게 */}
+      {!active ? null : result.isPending || (result.isPlaceholderData && search.page === 0) ? (
         <Loading label="식약처 DB에서 찾는 중…" />
       ) : result.isError ? (
         <ErrorState error={result.error} onRetry={() => result.refetch()} />
@@ -232,11 +235,17 @@ function NameSearch({ onPick, onRemove, onSubmit, busy }: SearchProps) {
         </Empty>
       ) : (
         <>
+          {result.data.searchedAs && !result.isPlaceholderData && (
+            <p className={styles.matchNote} data-testid="searched-as">
+              {`'${search.q}' 결과가 없어 '${result.data.searchedAs}'(으)로 찾았어요.`}
+            </p>
+          )}
           <p className={ui.hint} aria-live="polite">
             {`전체 ${result.data.totalElements.toLocaleString('ko-KR')}건`}
             {search.q && ' · 이름이 가까운 순으로 정렬(페이지 안에서)'}
             {result.data.excluded > 0 && ` · 영양 정보가 부족한 ${result.data.excluded}건 제외`}
           </p>
+          <div className={result.isPlaceholderData ? styles.stale : undefined} aria-busy={result.isFetching || undefined}>
           <ResultList
             label="식약처 DB 검색 결과"
             items={result.data.items}
@@ -244,6 +253,7 @@ function NameSearch({ onPick, onRemove, onSubmit, busy }: SearchProps) {
             onRemove={onRemove}
             onPick={(f) => onPick(f, () => result.refetch())}
           />
+          </div>
           {totalPages > 1 && (
             <div className={styles.pager}>
               <button
@@ -260,7 +270,8 @@ function NameSearch({ onPick, onRemove, onSubmit, busy }: SearchProps) {
               <button
                 type="button"
                 className={`${ui.secondary} ${ui.small}`}
-                onClick={() => setSearch((s) => ({ ...s, page: s.page + 1 }))}
+                // 바꿔 찾은 표기가 있으면 다음 페이지도 그 표기로
+                onClick={() => setSearch((s) => ({ ...s, q: result.data.searchedAs ?? s.q, page: s.page + 1 }))}
                 disabled={search.page + 1 >= totalPages || result.isFetching}
               >
                 다음
@@ -372,56 +383,139 @@ function ResultList({
   onPick: (f: ExternalFood) => void;
   onRemove: (f: ExternalFood) => void;
 }) {
+  // 같은 이름은 묶어서 대표값(100g 열량 중간값)을 먼저 보여 준다
+  const groups = groupByName(items);
   return (
     <ul className={styles.results} aria-label={label}>
-      {items.map((f) => (
-        <li key={f.externalCode} className={styles.item}>
-          <div className={styles.main}>
-            <div className={styles.name}>
-              {f.name}
-              {f.restaurant ? (
-                <span className={`${ui.badge} ${styles.dine}`}>외식</span>
-              ) : (
-                f.dbClassName && <span className={ui.badge}>{f.dbClassName}</span>
-              )}
-            </div>
-            <div className={styles.meta}>
-              {f.category && `${f.category} · `}
-              100g당 {formatKcal(f.kcal)} kcal · 탄 {formatGram(f.carbsG)} · 단 {formatGram(f.proteinG)} · 지{' '}
-              {formatGram(f.fatG)}g
-              {f.servingGrams != null && ` · 1인분 ${formatAmount(f.servingGrams)}g`}
-            </div>
-            {f.volumeBased && <div className={styles.note}>원본은 {f.basisLabel} 기준 · 1mL ≈ 1g으로 계산해요</div>}
-            {f.missingNutrients.length > 0 && (
-              <div className={styles.note}>
-                {f.missingNutrients.map((n) => NUTRIENT_LABEL[n]).join('·')} 정보 없음(0으로 계산)
-              </div>
-            )}
-          </div>
-          <div className={styles.actions}>
-            <button
-              type="button"
-              className={`${ui.secondary} ${ui.small}`}
-              onClick={() => onPick(f)}
-              disabled={busy}
-              aria-label={`${f.name} ${f.importedFoodId != null ? '선택' : '가져와서 선택'}`}
-            >
-              {f.importedFoodId != null ? '선택' : '가져와서 선택'}
-            </button>
-            {f.importedFoodId != null && (
-              <button
-                type="button"
-                className={`${ui.secondary} ${ui.small} ${ui.dangerText}`}
-                onClick={() => onRemove(f)}
-                disabled={busy}
-                aria-label={`${f.name} 내 음식에서 삭제`}
-              >
-                삭제
-              </button>
-            )}
-          </div>
-        </li>
+      {groups.map((g) => (
+        <MenuGroupItem key={g.rep.externalCode} group={g} busy={busy} onPick={onPick} onRemove={onRemove} />
       ))}
     </ul>
+  );
+}
+
+function MenuGroupItem({
+  group,
+  busy,
+  onPick,
+  onRemove,
+}: {
+  group: MenuGroup;
+  busy: boolean;
+  onPick: (f: ExternalFood) => void;
+  onRemove: (f: ExternalFood) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  const count = group.others.length + 1;
+  return (
+    <>
+      <FoodRow
+        f={group.rep}
+        busy={busy}
+        onPick={onPick}
+        onRemove={onRemove}
+        representative={count > 1 ? count : 0}
+        extra={
+          count > 1 && (
+            <button
+              type="button"
+              className={styles.more}
+              aria-expanded={open}
+              aria-controls={listId}
+              onClick={() => setOpen((v) => !v)}
+            >
+              {open ? '다른 값 접기' : `다른 값 ${count - 1}개 보기`}
+            </button>
+          )
+        }
+      />
+      {count > 1 && (
+        <li id={listId} className={styles.variants} hidden={!open}>
+          <ul aria-label={`${group.name} 다른 값`} className={styles.results}>
+            {group.others.map((f) => (
+              <FoodRow key={f.externalCode} f={f} busy={busy} onPick={onPick} onRemove={onRemove} representative={0} />
+            ))}
+          </ul>
+        </li>
+      )}
+    </>
+  );
+}
+
+function FoodRow({
+  f,
+  busy,
+  onPick,
+  onRemove,
+  representative,
+  extra,
+}: {
+  f: ExternalFood;
+  busy: boolean;
+  onPick: (f: ExternalFood) => void;
+  onRemove: (f: ExternalFood) => void;
+  /** 대표값이면 같은 이름 건수, 아니면 0 */
+  representative: number;
+  extra?: ReactNode;
+}) {
+  const portion = restaurantPortion(f);
+  return (
+    <li className={styles.item}>
+      <div className={styles.main}>
+        <div className={styles.name}>
+          {f.name}
+          {representative > 0 && <span className={`${ui.badge} ${ui.badgeAccent}`}>대표값</span>}
+          {f.restaurant ? (
+            <span className={`${ui.badge} ${styles.dine}`}>외식</span>
+          ) : (
+            f.dbClassName && <span className={ui.badge}>{f.dbClassName}</span>
+          )}
+        </div>
+        <div className={styles.meta}>
+          {f.category && `${f.category} · `}
+          100g당 {formatKcal(f.kcal)} kcal · 탄 {formatGram(f.carbsG)} · 단 {formatGram(f.proteinG)} · 지{' '}
+          {formatGram(f.fatG)}g
+          {f.servingGrams != null && ` · 1인분 ${formatAmount(f.servingGrams)}g`}
+        </div>
+        {representative > 0 && (
+          <div className={styles.note}>같은 이름 {representative}건 중 100g 열량이 가운데인 값이에요.</div>
+        )}
+        {portion != null && (
+          <div className={styles.portion}>
+            식당 1인분 ≈ {formatAmount(portion)}g(대략값) · 약 {formatKcal((f.kcal * portion) / 100)} kcal
+          </div>
+        )}
+        {f.volumeBased && <div className={styles.note}>원본은 {f.basisLabel} 기준 · 1mL ≈ 1g으로 계산해요</div>}
+        {f.missingNutrients.length > 0 && (
+          <div className={styles.note}>
+            {f.missingNutrients.map((n) => NUTRIENT_LABEL[n]).join('·')} 정보 없음(0으로 계산)
+          </div>
+        )}
+        {extra}
+      </div>
+      <div className={styles.actions}>
+        <button
+          type="button"
+          className={`${ui.secondary} ${ui.small}`}
+          onClick={() => onPick(f)}
+          disabled={busy}
+          aria-label={`${f.name} ${f.importedFoodId != null ? '선택' : '가져와서 선택'}`}
+        >
+          {f.importedFoodId != null ? '선택' : '가져와서 선택'}
+        </button>
+        {f.importedFoodId != null && (
+          <button
+            type="button"
+            className={`${ui.secondary} ${ui.small} ${ui.dangerText}`}
+            onClick={() => onRemove(f)}
+            disabled={busy}
+            aria-label={`${f.name} 내 음식에서 삭제`}
+          >
+            삭제
+          </button>
+        )}
+      </div>
+    </li>
   );
 }

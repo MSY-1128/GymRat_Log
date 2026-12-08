@@ -206,7 +206,10 @@ export function useDeleteFood() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (id: number) => api.deleteFood(id),
-    onSuccess: () => invalidate('foods', 'external-foods', 'barcode'),
+    // 식약처 검색 결과를 다시 받는 데(외부 API) 시간이 걸리므로 기다리지 않는다. 화면 반응은 바로
+    onSuccess: () => {
+      void invalidate('foods', 'external-foods', 'barcode');
+    },
   });
 }
 
@@ -214,8 +217,11 @@ export function useImportFood() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (externalCode: string) => api.importFood(externalCode),
-    // 검색 결과의 '이미 가져옴' 표시와 내 음식 목록을 갱신한다
-    onSuccess: () => invalidate('foods', 'external-foods', 'barcode'),
+    // 검색 결과의 '이미 가져옴' 표시와 내 음식 목록을 갱신한다. 식약처 검색을 다시 받는 데(외부 API)
+    // 시간이 걸리므로 기다리지 않는다: 기다리면 그동안 음식이 선택되지 않고 버튼이 멈춰 보인다
+    onSuccess: () => {
+      void invalidate('foods', 'external-foods', 'barcode');
+    },
   });
 }
 
