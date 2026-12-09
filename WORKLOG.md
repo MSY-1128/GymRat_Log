@@ -25,7 +25,8 @@
 
 1. **데스크톱 DB 마이그레이션 V12 적용됨.** 데스크톱 DB는 이제 V12다. 노트북이 이 DB에 붙기 전에 반드시 이 커밋을 pull해야 한다(옛 코드는 Flyway 검증에서 V12를 몰라 시작하지 못한다). 위 "마이그레이션 규칙"대로 커밋·push가 필요하다.
 2. **DB 포트 공유:** 완료(2026-12-09). `tailscale serve status`에 `tcp://desktop-domhtqd.taildf6196.ts.net:5433 (tailnet only)`가 보인다. 끄려면 `tailscale serve --tcp=5433 off`.
-. **노트북 연결(노트북에서):** `git pull`(V12 포함 코드 필수) → 데스크톱 `.env`를 복사하되 `SPRING_DATASOURCE_URL`만 `jdbc:postgresql://desktop-domhtqd.taildf6196.ts.net:5433/fitlog`로 바꾼다(데스크톱 값 `127.0.0.1:5433`은 노트북 자기 자신을 가리킴) → `docker compose down` → 백엔드 재실행. `.env`는 비밀번호·API 키가 있으니 git·채팅이 아닌 USB·직접 입력 등으로 옮긴다.
+3. **8번 기기 확인:** 실제 안드로이드 휴대폰에서 음식 추가 창을 열고 뒤로 버튼을 눌러 창만 닫히는지 본다.
+4. **노트북 연결(노트북에서):** `git pull`(V12 포함 코드 필수) → 데스크톱 `.env`를 복사하되 `SPRING_DATASOURCE_URL`만 `jdbc:postgresql://desktop-domhtqd.taildf6196.ts.net:5433/fitlog`로 바꾼다(데스크톱 값 `127.0.0.1:5433`은 노트북 자기 자신을 가리킴) → `docker compose down` → 백엔드 재실행. `.env`는 비밀번호·API 키가 있으니 git·채팅이 아닌 USB·직접 입력 등으로 옮긴다.
 
 ### 데스크톱 환경 메모
 
