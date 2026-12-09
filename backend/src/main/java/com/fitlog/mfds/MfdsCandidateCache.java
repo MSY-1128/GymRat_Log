@@ -24,7 +24,7 @@ public class MfdsCandidateCache {
     private final Clock clock;
     private final Map<String, Entry> entries = new LinkedHashMap<>(256, 0.75f, true) {
         @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Entry> eldest) {
+        protected boolean removeEldestEntry(Map.Entry<String, MfdsCandidateCache.Entry> eldest) {
             return size() > MAX_ENTRIES;
         }
     };
