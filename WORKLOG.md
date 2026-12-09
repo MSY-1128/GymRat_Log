@@ -12,7 +12,7 @@
 |---|---|
 | 노트북 커밋 pull | `a17f8df`·`67c15d0`·`d9c7bd5`를 받음(fast-forward, 충돌 없음) |
 | 재빌드·테스트·사이트 실행 | 백엔드 테스트 119개 통과 후 API(18080) 재시작. 사이트 http://127.0.0.1:5173, Tailscale https://desktop-domhtqd.taildf6196.ts.net |
-| WORKLOG "남은 일" 1번(데스크톱) | `git pull`, DB는 이미 실행 중. `tailscale serve --tcp 5433`(DB 포트 공유)은 Claude Code 권한 확인에서 막혀 **실행하지 않음** → 아래 "남은 일" |
+| WORKLOG "남은 일" 1번(데스크톱) | `git pull`, DB 실행 중. DB 포트 공유 `tailscale serve --bg --tcp 5433 tcp://127.0.0.1:5433` 실행(tailnet 전용, `desktop-domhtqd.taildf6196.ts.net:5433`). 데스크톱에서 tailnet 주소로 5433 접속 확인 |
 | FIXES.md 9건 | 모두 고침(자세한 내용은 CHANGELOG "FIXES.md 수정 9건"). 1번은 방법 ①(기본값 표 + 음식별 1개 무게 + 기록에 단위·수량 저장)로 진행 |
 | 검증 | 백엔드 테스트 124개, 프런트 typecheck·테스트 72개·빌드 통과. 브라우저(390×844 모바일)에서 9건 확인: 고르기 전 결과 2개 → 6개, 김밥 6알 = 138g·207kcal, 뒤로 가기로 창만 닫힘, "정보 부족" 배지 |
 
@@ -24,8 +24,8 @@
 ### 남은 일
 
 1. **데스크톱 DB 마이그레이션 V12 적용됨.** 데스크톱 DB는 이제 V12다. 노트북이 이 DB에 붙기 전에 반드시 이 커밋을 pull해야 한다(옛 코드는 Flyway 검증에서 V12를 몰라 시작하지 못한다). 위 "마이그레이션 규칙"대로 커밋·push가 필요하다.
-2. **DB 포트 공유(데스크톱에서 직접 실행):** `tailscale serve --bg --tcp 5433 tcp://127.0.0.1:5433`. 실행 후 `tailscale serve status`로 5433이 보이는지 확인한다.
-3. **8번 기기 확인:** 실제 안드로이드 휴대폰에서 음식 추가 창을 열고 뒤로 버튼을 눌러 창만 닫히는지 본다.
+2. **DB 포트 공유:** 완료(2026-12-09). `tailscale serve status`에 `tcp://desktop-domhtqd.taildf6196.ts.net:5433 (tailnet only)`가 보인다. 끄려면 `tailscale serve --tcp=5433 off`.
+. **노트북 연결(노트북에서):** `git pull`(V12 포함 코드 필수) → 데스크톱 `.env`를 복사하되 `SPRING_DATASOURCE_URL`만 `jdbc:postgresql://desktop-domhtqd.taildf6196.ts.net:5433/fitlog`로 바꾼다(데스크톱 값 `127.0.0.1:5433`은 노트북 자기 자신을 가리킴) → `docker compose down` → 백엔드 재실행. `.env`는 비밀번호·API 키가 있으니 git·채팅이 아닌 USB·직접 입력 등으로 옮긴다.
 
 ### 데스크톱 환경 메모
 
@@ -60,7 +60,7 @@
 
 ### 남은 일
 
-1. **데스크톱에서** (2026-12-09 데스크톱: pull·DB 실행은 함, tailscale serve는 아직 → 위 데스크톱 "남은 일" 2번)
+1. **데스크톱에서** (2026-12-09 데스크톱에서 완료: pull·DB 실행·tailscale serve)
    ```powershell
    git status        # 커밋하지 않은 수정이 있는지 먼저 확인
    git pull
