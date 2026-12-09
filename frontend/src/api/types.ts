@@ -99,6 +99,12 @@ export interface Food {
   saturatedFatG: number | null;
   /** 이 사용자가 즐겨찾기(★)했는지 */
   favorite?: boolean;
+  /** 1개 무게(g): 내가 정한 값 → 이름으로 찾은 기본값 → null */
+  pieceGrams?: number | null;
+  /** 개수 단위 이름(알·개·조각·피스) */
+  pieceLabel?: string;
+  /** pieceGrams가 내가 정한 값인지 */
+  pieceCustom?: boolean;
 }
 
 /** 최근에 기록한 음식(다시 기록할 때 마지막 양을 기본으로) */
@@ -329,13 +335,25 @@ export interface MealEntry {
   sugarsG: number | null;
   sodiumMg: number | null;
   saturatedFatG: number | null;
+  /** 입력한 단위. 인분·개면 수량과 단위당 g(아니면 null) */
+  unit?: MealUnit;
+  quantity?: number | null;
+  unitGrams?: number | null;
+  /** 단위 이름(알·개·인분, G면 g) */
+  unitLabel?: string;
 }
 
+/** G: 그램 · SERVING: 인분 · PIECE: 개 */
+export type MealUnit = 'G' | 'SERVING' | 'PIECE';
+
+/** 양은 grams 또는 unit(SERVING·PIECE) + quantity. 인분·개의 g 변환은 서버가 한다 */
 export interface MealInput {
   date: string;
   mealType: MealType;
   foodId: number;
-  grams: number;
+  grams?: number;
+  unit?: MealUnit;
+  quantity?: number;
 }
 
 export interface WorkoutEntry {
@@ -404,8 +422,8 @@ export interface DailySummary {
 }
 
 export type LimitNutrient = 'SODIUM' | 'SUGARS' | 'SATURATED_FAT';
-/** NO_RECORD 기록 없음 · OK 상한의 80% 이하 · NEAR 80~100% · OVER 초과 */
-export type LimitStatus = 'NO_RECORD' | 'OK' | 'NEAR' | 'OVER';
+/** NO_RECORD 기록 없음 · NO_DATA 기록이 모두 정보 없음 · OK 상한의 80% 이하 · NEAR 80~100% · OVER 초과 */
+export type LimitStatus = 'NO_RECORD' | 'NO_DATA' | 'OK' | 'NEAR' | 'OVER';
 
 export interface LimitItem {
   nutrient: LimitNutrient;

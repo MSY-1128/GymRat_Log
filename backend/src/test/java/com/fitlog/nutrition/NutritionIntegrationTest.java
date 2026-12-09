@@ -167,6 +167,26 @@ class NutritionIntegrationTest {
                 .andExpect(jsonPath("$.advice", hasSize(0)));
     }
 
+    @Test
+    void limitGuideReportsNoDataWhenEveryRecordLacksTheNutrient() throws Exception {
+        long unknown = food("""
+                {"name":"모르는 음식","kcal":100,"carbsG":10,"proteinG":5,"fatG":3}
+                """);
+        meal(DAY, "LUNCH", unknown, 100);
+        meal(DAY, "DINNER", unknown, 200);
+
+        mvc.perform(get("/api/v1/nutrition/limits").param("date", DAY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mealCount").value(2))
+                .andExpect(jsonPath("$.items[0].today").value(0))
+                .andExpect(jsonPath("$.items[0].todayMissing").value(2))
+                // 합계 0이어도 "적정"이 아니라 정보 부족
+                .andExpect(jsonPath("$.items[0].status").value("NO_DATA"))
+                .andExpect(jsonPath("$.items[1].status").value("NO_DATA"))
+                .andExpect(jsonPath("$.items[2].status").value("NO_DATA"))
+                .andExpect(jsonPath("$.advice", hasSize(0)));
+    }
+
     /** 식단표 기본 식품(V8 seed와 같은 식약처 값). 테스트는 food를 비우므로 다시 넣는다. */
     private void seedPlanFoods() {
         List<Object[]> rows = List.of(

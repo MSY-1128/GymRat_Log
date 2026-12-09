@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useCopyMeals, useDeleteMeal, useMeals, useSaveMeal } from '../api/hooks';
-import { MEAL_TYPES, mealTypeLabel, type MealEntry, type MealType, type WorkoutEntry } from '../api/types';
+import { MEAL_TYPES, mealTypeLabel, type MealEntry, type MealInput, type MealType, type WorkoutEntry } from '../api/types';
 import { addDays, formatShortDate } from '../lib/date';
 import { formatAmount, formatGram, formatKcal } from '../lib/format';
 import { DIARY_COLUMNS, type DiaryColumn } from '../lib/prefs';
@@ -34,6 +34,16 @@ export function resetDiaryClipboard() {
 }
 
 type Notify = (text: string, action?: ToastMessage['action']) => void;
+
+/** 기록의 양 입력: 인분·개로 넣은 기록은 그 단위·수량 그대로(서버가 g으로 바꾼다), 아니면 g */
+const amountOf = (m: MealEntry): Pick<MealInput, 'grams' | 'unit' | 'quantity'> =>
+  m.unit && m.unit !== 'G' && m.quantity != null ? { unit: m.unit, quantity: m.quantity } : { grams: m.grams };
+
+/** "6알 (138g)" · "150g" */
+const amountLabel = (m: MealEntry): string =>
+  m.unit && m.unit !== 'G' && m.quantity != null
+    ? `${formatAmount(m.quantity)}${m.unitLabel ?? (m.unit === 'SERVING' ? '인분' : '개')} (${formatAmount(m.grams)}g)`
+    : `${formatAmount(m.grams)}g`;
 
 interface Props {
   date: string;
@@ -112,16 +122,15 @@ export function DiaryGroups({ date, meals, onAdd, onEdit, column, onColumnChange
   const restore = (entries: MealEntry[]) => {
     Promise.all(
       entries.map((m) =>
-        save.mutateAsync({ input: { date: m.date, mealType: m.mealType, foodId: m.foodId, grams: m.grams } }),
+        save.mutateAsync({ input: { date: m.date, mealType: m.mealType, foodId: m.foodId, ...amountOf(m) } }),
       ),
     )
       .then(() => notify(`기록 ${entries.length}개를 되돌렸어요.`))
       .catch((e) => notify(errorMessage(e)));
   };
 
+  /** 확인 창 없이 지우고, 토스트의 '되돌리기'로 되살린다. */
   const remove = (entries: MealEntry[]) => {
-    const what = entries.length === 1 ? `'${entries[0]?.foodNameSnapshot}' 기록을` : `기록 ${entries.length}개를`;
-    if (!window.confirm(`${what} 삭제할까요?`)) return;
     Promise.all(entries.map((m) => del.mutateAsync(m.id)))
       .then(() => {
         setSelected(new Set());
@@ -135,7 +144,7 @@ export function DiaryGroups({ date, meals, onAdd, onEdit, column, onColumnChange
 
   const move = (m: MealEntry, to: MealType) =>
     save.mutate(
-      { id: m.id, input: { date: m.date, mealType: to, foodId: m.foodId, grams: m.grams } },
+      { id: m.id, input: { date: m.date, mealType: to, foodId: m.foodId, ...amountOf(m) } },
       {
         onSuccess: () => notify(`'${m.foodNameSnapshot}'을(를) ${mealTypeLabel(to)}(으)로 옮겼어요.`),
         onError: (e) => notify(errorMessage(e)),
@@ -198,18 +207,26 @@ export function DiaryGroups({ date, meals, onAdd, onEdit, column, onColumnChange
                     어제 {label} 복사
                   </button>
                 )}
-                <button
-                  type="button"
-                  className={`${ui.secondary} ${ui.small}`}
-                  onClick={() => onAdd(value)}
-                  aria-label={`${label} 식단 추가하기`}
-                >
-                  + 추가
-                </button>
+                {/* 빈 끼니는 아래 점선 버튼 하나만 둔다 */}
+                {items.length > 0 && (
+                  <button
+                    type="button"
+                    className={`${ui.secondary} ${ui.small}`}
+                    onClick={() => onAdd(value)}
+                    aria-label={`${label} 식단 추가하기`}
+                  >
+                    + 추가
+                  </button>
+                )}
               </div>
             </div>
             {items.length === 0 ? (
-              <button type="button" className={styles.empty} onClick={() => onAdd(value)}>
+              <button
+                type="button"
+                className={styles.empty}
+                onClick={() => onAdd(value)}
+                aria-label={`${label} 식단 추가하기`}
+              >
                 + {label} 기록하기
               </button>
             ) : (
@@ -243,11 +260,13 @@ export function DiaryGroups({ date, meals, onAdd, onEdit, column, onColumnChange
                 ? `소모 추정 ${formatKcal(workouts.reduce((s, w) => s + w.calculatedKcal, 0))} kcal`
                 : '기록 없음'}
             </span>
-            <div className={styles.groupActions}>
-              <Link to={workoutsHref ?? '/workouts'} className={`${ui.secondary} ${ui.small}`} aria-label="운동 추가하기" viewTransition>
-                + 추가
-              </Link>
-            </div>
+            {workouts.length > 0 && (
+              <div className={styles.groupActions}>
+                <Link to={workoutsHref ?? '/workouts'} className={`${ui.secondary} ${ui.small}`} aria-label="운동 추가하기" viewTransition>
+                  + 추가
+                </Link>
+              </div>
+            )}
           </div>
           {workouts.length === 0 ? (
             <Link to={workoutsHref ?? '/workouts'} className={styles.empty} viewTransition>
@@ -405,9 +424,9 @@ function DiaryRow({
               type="button"
               className={styles.amount}
               onClick={() => setEditing(true)}
-              aria-label={`${m.foodNameSnapshot} 양 ${formatAmount(m.grams)}g 수정`}
+              aria-label={`${m.foodNameSnapshot} 양 ${amountLabel(m)} 수정`}
             >
-              {formatAmount(m.grams)}g
+              {amountLabel(m)}
             </button>
           )}
           <span className={styles.chips} aria-label="탄수화물·단백질·지방">

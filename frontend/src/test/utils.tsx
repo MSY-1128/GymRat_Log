@@ -230,8 +230,8 @@ export function createFakeServer() {
       ['SUGARS', '당류', 'g', s.sugarsG, Math.round(kcal * 0.2 / 4 * 10) / 10, s.sugarsMissing],
       ['SATURATED_FAT', '포화지방', 'g', s.saturatedFatG, Math.round(kcal * 0.07 / 9 * 10) / 10, s.saturatedFatMissing],
     ];
-    const status = (v: number, limit: number): LimitItem['status'] =>
-      s.mealCount === 0 ? 'NO_RECORD' : v > limit ? 'OVER' : v > limit * 0.8 ? 'NEAR' : 'OK';
+    const status = (v: number, limit: number, missing = 0): LimitItem['status'] =>
+      s.mealCount === 0 ? 'NO_RECORD' : missing >= s.mealCount ? 'NO_DATA' : v > limit ? 'OVER' : v > limit * 0.8 ? 'NEAR' : 'OK';
     return {
       date,
       referenceKcal: kcal,
@@ -241,7 +241,7 @@ export function createFakeServer() {
       mealCount: s.mealCount,
       items: rows.map(([nutrient, label, unit, today, limit, missing]) => ({
         nutrient, label, unit, today, todayMissing: missing, average: s.mealCount > 0 ? today : null, limit,
-        limitBasis: '기준', percent: Math.round((today / limit) * 100), status: status(today, limit),
+        limitBasis: '기준', percent: Math.round((today / limit) * 100), status: status(today, limit, missing),
         averageStatus: status(today, limit),
       })),
       advice: state.limitAdvice,
@@ -534,18 +534,41 @@ export function createFakeServer() {
       state.meals.push(...copies);
       return json(201, copies);
     }
+    // 서버처럼 인분·개를 g으로 바꾼다
+    const amountFor = (food: Food) => {
+      if (body.unit === 'SERVING' || body.unit === 'PIECE') {
+        const per = body.unit === 'SERVING' ? food.servingGrams : food.pieceGrams;
+        if (per == null) return null;
+        const grams = Math.round(body.quantity * per * 10) / 10;
+        const unitLabel = body.unit === 'SERVING' ? '인분' : (food.pieceLabel ?? '개');
+        return { grams, unit: body.unit as 'SERVING' | 'PIECE', quantity: body.quantity as number, unitGrams: per, unitLabel };
+      }
+      return { grams: body.grams as number, unit: 'G' as const, quantity: null, unitGrams: null, unitLabel: 'g' };
+    };
+    const noUnit = () =>
+      json(400, { code: 'VALIDATION_ERROR', message: '입력값을 확인해 주세요.', fieldErrors: { unit: '1개 무게를 먼저 정해 주세요.' } });
+    const piece = /^\/foods\/(\d+)\/piece$/.exec(path);
+    if ((method === 'PUT' || method === 'DELETE') && piece) {
+      const food = state.foods.find((f) => f.id === Number(piece[1]));
+      if (!food) return json(404, { code: 'NOT_FOUND', message: '음식을(를) 찾을 수 없습니다.', fieldErrors: {} });
+      food.pieceGrams = method === 'PUT' ? body.grams : null;
+      food.pieceCustom = method === 'PUT';
+      return json(200, food);
+    }
     const putMeal = /^\/meals\/(\d+)$/.exec(path);
     if (method === 'PUT' && putMeal) {
       const i = state.meals.findIndex((m) => m.id === Number(putMeal[1]));
       const food = state.foods.find((f) => f.id === body.foodId);
       if (i < 0 || !food) return json(404, { code: 'NOT_FOUND', message: '식단 기록을(를) 찾을 수 없습니다.', fieldErrors: {} });
-      const r = body.grams / 100;
+      const a = amountFor(food);
+      if (!a) return noUnit();
+      const r = a.grams / 100;
       const updated: MealEntry = {
         ...state.meals[i]!,
+        ...a,
         date: body.date,
         mealType: body.mealType,
         foodId: food.id,
-        grams: body.grams,
         foodNameSnapshot: food.name,
         calculatedKcal: food.kcal * r,
         carbsG: food.carbsG * r,
@@ -561,13 +584,15 @@ export function createFakeServer() {
     if (method === 'POST' && path === '/meals') {
       const food = state.foods.find((f) => f.id === body.foodId);
       if (!food) return json(404, { code: 'NOT_FOUND', message: '음식을(를) 찾을 수 없습니다.', fieldErrors: {} });
-      const r = body.grams / 100;
+      const a = amountFor(food);
+      if (!a) return noUnit();
+      const r = a.grams / 100;
       const entry: MealEntry = {
         id: state.nextId++,
+        ...a,
         date: body.date,
         mealType: body.mealType,
         foodId: food.id,
-        grams: body.grams,
         foodNameSnapshot: food.name,
         kcalPer100Snapshot: food.kcal,
         carbsPer100Snapshot: food.carbsG,

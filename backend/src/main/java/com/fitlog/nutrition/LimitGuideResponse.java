@@ -27,8 +27,11 @@ public record LimitGuideResponse(
 
     public enum ReferenceBasis { TARGET, TDEE, DEFAULT }
 
-    /** NO_RECORD: 기록 없음 · OK: 상한의 80% 이하 · NEAR: 80~100% · OVER: 상한 초과 */
-    public enum Status { NO_RECORD, OK, NEAR, OVER }
+    /**
+     * NO_RECORD: 기록 없음 · NO_DATA: 기록은 있지만 모두 이 영양소 정보가 없음 · OK: 상한의 80% 이하 · NEAR: 80~100% ·
+     * OVER: 상한 초과
+     */
+    public enum Status { NO_RECORD, NO_DATA, OK, NEAR, OVER }
 
     /**
      * @param today        정보가 있는 기록만 더한 오늘 섭취량

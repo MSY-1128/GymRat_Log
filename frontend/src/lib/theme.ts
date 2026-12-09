@@ -6,7 +6,7 @@ export type ResolvedTheme = 'light' | 'dark';
 
 const KEY = 'fitlog.theme';
 /** global.css의 --bg와 같은 값 */
-const THEME_COLOR = { light: '#f0eee9', dark: '#0c100e' } as const;
+const THEME_COLOR = { light: '#ebf5ff', dark: '#0b1130' } as const;
 const listeners = new Set<() => void>();
 const media = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 

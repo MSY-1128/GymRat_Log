@@ -30,7 +30,6 @@ const KINDS: { value: MfdsKind; label: string }[] = [
 ];
 
 const NUTRIENT_LABEL = { carbsG: '탄수화물', proteinG: '단백질', fatG: '지방' } as const;
-const MAX_QUERY = 50;
 const MAX_MAKER = 30;
 const BARCODE = /^\d{8,14}$/;
 
@@ -152,7 +151,8 @@ interface SearchProps {
 }
 
 function NameSearch({ onPick, onRemove, onSubmit, busy, query }: SearchProps) {
-  const [text, setText] = useState(query?.text ?? '');
+  // 검색어는 음식 추가 창 위쪽 '음식 검색' 칸 하나만 쓴다(탭 안에 칸을 또 두지 않는다)
+  const text = query?.text ?? '';
   const [maker, setMaker] = useState('');
   const [kind, setKind] = useState<MfdsKind>('GENERIC');
   const [search, setSearch] = useState({ q: '', maker: '', kind: 'GENERIC' as MfdsKind, page: 0 });
@@ -167,7 +167,6 @@ function NameSearch({ onPick, onRemove, onSubmit, busy, query }: SearchProps) {
     if (outerNonce === 0) return;
     const q = outerText.trim();
     if (q === '') return;
-    setText(q);
     onSubmit();
     const m = maker.trim();
     const k = m && kind === 'GENERIC' ? 'BRAND' : kind;
@@ -196,21 +195,10 @@ function NameSearch({ onPick, onRemove, onSubmit, busy, query }: SearchProps) {
   return (
     <>
       <form className={ui.form} onSubmit={submit} role="search" aria-label="식약처 식품영양성분DB 검색">
+        <p className={ui.hint}>
+          위쪽 &lsquo;음식 검색&rsquo; 칸에 입력하고 Enter나 검색을 누르면 식약처 DB에서 찾아요. 브랜드만으로도 찾을 수 있어요.
+        </p>
         <div className={styles.searchRow}>
-          <div className={ui.field}>
-            <label htmlFor={id}>식약처 DB 검색어</label>
-            <input
-              id={id}
-              type="search"
-              className={ui.input}
-              placeholder="예: 현미밥, 불고기버거"
-              value={text}
-              maxLength={MAX_QUERY}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={submitOnEnter}
-              enterKeyHint="search"
-            />
-          </div>
           <div className={ui.field}>
             <label htmlFor={id + '-maker'}>브랜드 (선택)</label>
             <input
@@ -225,8 +213,9 @@ function NameSearch({ onPick, onRemove, onSubmit, busy, query }: SearchProps) {
               enterKeyHint="search"
             />
           </div>
-          <button type="submit" className={ui.secondary} disabled={text.trim() === '' && maker.trim() === ''}>
-            검색
+          {/* 브랜드를 넣었을 때의 검색(위쪽 검색어가 있으면 함께 쓴다) */}
+          <button type="submit" className={ui.secondary} disabled={maker.trim() === ''}>
+            브랜드로 검색
           </button>
         </div>
         <fieldset className={ui.fieldset}>

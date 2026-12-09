@@ -1,11 +1,13 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { ApiError } from '../api/client';
-import { useFoods, useRecentFoods, useSaveMeal, useToggleFavorite } from '../api/hooks';
+import { useFoods, useRecentFoods, useSaveMeal, useSetPieceGrams, useToggleFavorite } from '../api/hooks';
 import {
   MEAL_TYPES,
+  mealTypeLabel,
   type Food,
   type FoodSort,
   type MealEntry,
+  type MealInput,
   type MealType,
   type RecentSort,
 } from '../api/types';
@@ -22,7 +24,7 @@ import { Empty, ErrorState, Loading, errorMessage } from './QueryState';
 import styles from './AddFoodDialog.module.css';
 
 type Tab = 'recent' | 'favorites' | 'all' | 'mfds';
-type Unit = 'g' | 'serving';
+type Unit = 'g' | 'serving' | 'piece';
 
 const TABS: { value: Tab; label: string }[] = [
   { value: 'recent', label: '최근' },
@@ -76,6 +78,32 @@ function ModalShell({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  // 뒤로 가기(안드로이드 뒤로 버튼·브라우저 뒤로)로 창만 닫는다: 열 때 방문 기록을 하나 넣고, popstate가 오면 닫는다.
+  // ×·저장으로 닫을 때는 넣은 기록을 되돌려 뒤로 가기가 한 번 더 필요하지 않게 한다.
+  useEffect(() => {
+    const id = Math.random().toString(36).slice(2);
+    let pushed = false;
+    let popped = false;
+    const onPop = () => {
+      popped = true;
+      onCloseRef.current();
+    };
+    // 다음 틱에 넣는다(StrictMode의 마운트→정리→마운트에서 기록이 두 번 쌓이지 않게)
+    const t = window.setTimeout(() => {
+      // 라우터가 쓰는 state(idx 등)는 그대로 두고 표시만 더한다
+      window.history.pushState({ ...(window.history.state ?? {}), fitlogSheet: id }, '');
+      pushed = true;
+      window.addEventListener('popstate', onPop);
+    }, 0);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener('popstate', onPop);
+      if (pushed && !popped && window.history.state?.fitlogSheet === id) window.history.back();
+    };
+  }, []);
 
   useEffect(() => {
     const d = ref.current;
@@ -152,12 +180,32 @@ function DialogBody({
   const [recentSort, setRecentSort] = useState<RecentSort>('RECENT');
   const [nameSort, setNameSort] = useState<FoodSort>('NAME');
   const [page, setPage] = useState(0);
+  // 수정: 인분·개로 넣은 기록은 그 단위·수량으로 다시 보여 준다(단위당 g은 기록 당시 값)
   const [food, setFood] = useState<Picked | null>(
-    editing ? { id: editing.foodId, name: editing.foodNameSnapshot, servingGrams: null } : null,
+    editing
+      ? {
+          id: editing.foodId,
+          name: editing.foodNameSnapshot,
+          servingGrams: editing.unit === 'SERVING' ? (editing.unitGrams ?? null) : null,
+          pieceGrams: editing.unit === 'PIECE' ? (editing.unitGrams ?? null) : null,
+        }
+      : null,
   );
   const [mealType, setMealType] = useState<MealType>(editing?.mealType ?? initialMealType);
-  const [amount, setAmount] = useState(editing ? String(editing.grams) : '100');
-  const [unit, setUnit] = useState<Unit>('g');
+  const [amount, setAmount] = useState(
+    editing ? String(editing.unit !== 'G' && editing.quantity != null ? editing.quantity : editing.grams) : '100',
+  );
+  const [unit, setUnit] = useState<Unit>(
+    editing?.unit === 'PIECE' ? 'piece' : editing?.unit === 'SERVING' ? 'serving' : 'g',
+  );
+  /** 1개 무게(g) 입력칸. 음식을 고르면 그 음식의 값(내가 정한 값 → 기본값)으로 채운다 */
+  const [pieceInput, setPieceInput] = useState(
+    editing?.unit === 'PIECE' && editing.unitGrams != null ? String(editing.unitGrams) : '',
+  );
+  const setPiece = useSetPieceGrams();
+  /** 양 칸으로 포커스: 고른 뒤 아래 영역이 펼쳐져 칸이 생긴 다음에 옮긴다 */
+  const [focusAmountTick, setFocusAmountTick] = useState(0);
+  const focusAmount = () => setFocusAmountTick((t) => t + 1);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState('');
   /** 위쪽 검색칸에서 식약처 DB 탭으로 넘기는 검색(nonce가 바뀔 때마다 검색) */
@@ -182,6 +230,12 @@ function DialogBody({
     enabled: tab === 'all' || tab === 'favorites',
   });
 
+  useEffect(() => {
+    if (focusAmountTick === 0) return;
+    amountRef.current?.focus();
+    amountRef.current?.select();
+  }, [focusAmountTick]);
+
   // 최근 기록이 하나도 없으면 전체 탭으로 시작
   useEffect(() => {
     if (tab === 'recent' && recent.isSuccess && recent.data.length === 0 && q === '') setTab('all');
@@ -199,15 +253,28 @@ function DialogBody({
   }, [tab, recent.data, list.data, q]);
 
   const servingGrams = food?.servingGrams ?? null;
-  const effectiveUnit: Unit = unit === 'serving' && servingGrams != null ? 'serving' : 'g';
+  const pieceLabel = food?.pieceLabel ?? '개';
+  const pieceNum = Number(pieceInput);
+  const pieceGrams = pieceInput !== '' && Number.isFinite(pieceNum) && pieceNum > 0 ? pieceNum : null;
+  const effectiveUnit: Unit =
+    unit === 'serving' && servingGrams != null ? 'serving' : unit === 'piece' ? 'piece' : 'g';
+  const per = effectiveUnit === 'serving' ? servingGrams : effectiveUnit === 'piece' ? pieceGrams : 1;
   const n = Number(amount);
-  const grams = Math.round((effectiveUnit === 'serving' && servingGrams != null ? n * servingGrams : n) * 10) / 10;
+  // 미리보기용(저장할 때 g 변환은 서버가 한다)
+  const grams = per == null ? NaN : Math.round(n * per * 10) / 10;
+  const amountText =
+    effectiveUnit === 'piece'
+      ? `${formatAmount(n)}${pieceLabel}(${formatAmount(grams)}g)`
+      : effectiveUnit === 'serving'
+        ? `${formatAmount(n)}인분(${formatAmount(grams)}g)`
+        : `${formatAmount(grams)}g`;
 
-  /** 고르면 양을 맞춘다: 최근 음식은 지난번 양, 1인분이 있으면 1인분, 아니면 100g */
+  /** 고르면 양을 맞춘다: 최근 음식은 지난번 양, 1인분이 있으면 1인분, 1개 무게를 알면 1개, 아니면 100g */
   const choose = (f: Picked, last?: Option['last'], restaurantGrams?: number | null) => {
     setFood(f);
     setErrors((e) => ({ ...e, foodId: '' }));
     setPortionNote(restaurantGrams != null);
+    setPieceInput(f.pieceGrams != null ? String(f.pieceGrams) : '');
     if (restaurantGrams != null) {
       // 원본 1인분이 식당 양보다 많이 작은 메뉴: 식당 1인분(대략값)으로 시작
       setUnit('g');
@@ -217,6 +284,10 @@ function DialogBody({
       setAmount(String(last.grams));
     } else if (f.servingGrams != null) {
       setUnit('serving');
+      setAmount('1');
+    } else if (f.pieceGrams != null) {
+      // 김밥·만두처럼 낱개로 먹는 음식
+      setUnit('piece');
       setAmount('1');
     } else {
       setUnit('g');
@@ -233,22 +304,46 @@ function DialogBody({
     e?.preventDefault();
     const errs: Record<string, string> = {};
     if (!food) errs.foodId = '음식을 선택해 주세요.';
-    if (amount === '' || !Number.isFinite(n) || !(grams > 0)) errs.grams = '0보다 커야 합니다.';
+    if (effectiveUnit === 'piece' && pieceGrams == null) errs.pieceGrams = '1개 무게를 g으로 입력해 주세요.';
+    else if (effectiveUnit === 'piece' && pieceGrams != null && pieceGrams > 2000) errs.pieceGrams = '2000g 이하여야 합니다.';
+    else if (amount === '' || !Number.isFinite(n) || !(grams > 0)) errs.grams = '0보다 커야 합니다.';
     else if (grams > 5000) errs.grams = '5000g 이하여야 합니다.';
+    else if (effectiveUnit !== 'g' && n > 1000) errs.grams = '1000 이하여야 합니다.';
     setErrors(errs);
     setStatus('');
     if (Object.values(errs).some(Boolean) || !food) return;
+    const input =
+      effectiveUnit === 'g'
+        ? { date, mealType, foodId: food.id, grams }
+        : { date, mealType, foodId: food.id, unit: effectiveUnit === 'piece' ? ('PIECE' as const) : ('SERVING' as const), quantity: n };
+    // 1개 무게를 고쳤으면 이 음식에 먼저 저장한다(서버가 그 값으로 g을 계산)
+    const pieceChanged = effectiveUnit === 'piece' && pieceGrams != null && pieceGrams !== food.pieceGrams;
+    const before = pieceChanged ? setPiece.mutateAsync({ id: food.id, grams: pieceGrams }) : Promise.resolve();
+    before
+      .then(() => {
+        if (pieceChanged) setFood((cur) => (cur?.id === food.id ? { ...cur, pieceGrams, pieceCustom: true } : cur));
+        saveMeal(input);
+      })
+      .catch((err: unknown) => {
+        if (err instanceof ApiError && err.fieldErrors.grams) setErrors({ pieceGrams: err.fieldErrors.grams });
+        else setErrors({ pieceGrams: errorMessage(err) });
+      });
+  };
+
+  const saveMeal = (input: MealInput) => {
+    if (!food) return;
     save.mutate(
-      { id: editing?.id, input: { date, mealType, foodId: food.id, grams } },
+      { id: editing?.id, input },
       {
         onSuccess: () => {
           const msg = editing ? '식단을 수정했어요.' : '식단을 추가했어요.';
           if (!editing && keepAdding) {
             // 계속 추가: 창을 닫지 않고 다음 음식을 고르게 한다
-            setStatus(`'${food.name}' ${formatAmount(grams)}g을 추가했어요. 다음 음식을 골라 주세요.`);
+            setStatus(`'${food.name}' ${amountText}을 추가했어요. 다음 음식을 골라 주세요.`);
             setFood(null);
             setAmount('100');
             setUnit('g');
+            setPieceInput('');
             searchRef.current?.focus();
             searchRef.current?.select();
           } else {
@@ -280,8 +375,7 @@ function DialogBody({
     if (e.key === 'Tab' && !e.shiftKey && text.trim() !== '' && first && tab !== 'mfds') {
       e.preventDefault();
       choose(first.food, first.last);
-      amountRef.current?.focus();
-      amountRef.current?.select();
+      focusAmount();
       return;
     }
     onEnter(runSearch)(e);
@@ -332,7 +426,7 @@ function DialogBody({
             data-autofocus
             type="search"
             className={ui.input}
-            placeholder="예: 현미밥 · Tab으로 첫 결과 고르기"
+            placeholder={tab === 'mfds' ? '식약처 DB에서 찾을 음식' : '예: 현미밥 · Tab으로 첫 결과 고르기'}
             value={text}
             maxLength={MAX_QUERY}
             enterKeyHint="search"
@@ -409,11 +503,11 @@ function DialogBody({
       <div className={styles.results} role="tabpanel" aria-label={TABS.find((t) => t.value === tab)?.label}>
         {tab === 'mfds' ? (
           <ExternalFoodSearch
-            // 위쪽 검색칸의 검색어를 이어받는다(처음엔 칸에만 채우고, Enter·검색 버튼이면 바로 찾음)
-            query={{ text: mfdsQuery.nonce > 0 ? mfdsQuery.text : text, nonce: mfdsQuery.nonce }}
+            // 검색어는 위쪽 검색칸 하나만 쓴다(Enter·검색 버튼이면 nonce가 바뀌어 바로 찾음)
+            query={{ text, nonce: mfdsQuery.nonce }}
             onImported={(f, restaurantGrams) => {
               choose(f, undefined, restaurantGrams);
-              amountRef.current?.focus();
+              focusAmount();
             }}
             onRemoved={(id) => setFood((cur) => (cur?.id === id ? null : cur))}
           />
@@ -503,7 +597,7 @@ function DialogBody({
                 onCreated={(f) => {
                   choose(f);
                   setCustom(false);
-                  amountRef.current?.focus();
+                  focusAmount();
                 }}
               />
             </>
@@ -515,17 +609,28 @@ function DialogBody({
         </div>
       </div>
 
-      <form className={styles.addPanel} onSubmit={submit} noValidate aria-label={editing ? '식단 수정' : '식단 추가'}>
+      <form
+        className={styles.addPanel}
+        onSubmit={submit}
+        noValidate
+        aria-label={editing ? '식단 수정' : '식단 추가'}
+        data-collapsed={food ? undefined : ''}
+      >
         <p className={styles.selected}>
           {food ? (
             <>
               선택됨: <strong>{food.name}</strong>
             </>
           ) : (
-            '음식을 골라 주세요.'
+            <>
+              음식을 골라 주세요. <span className={styles.pendingMeal}>{mealTypeLabel(mealType)}에 추가돼요</span>
+            </>
           )}
         </p>
         {errors.foodId && <p className={ui.fieldError}>{errors.foodId}</p>}
+        {/* 고르기 전에는 아래 영역을 한 줄로 접어 결과 목록이 넓게 보이게 한다(모바일 시트) */}
+        {food && (
+        <>
         <fieldset className={styles.mealTypes}>
           <legend className="visually-hidden">식사 구분</legend>
           <div className={`${ui.segments} ${styles.mealSegments}`}>
@@ -545,7 +650,9 @@ function DialogBody({
         </fieldset>
         <div className={styles.amountRow}>
           <div className={ui.field}>
-            <label htmlFor={unitId + '-amount'}>{effectiveUnit === 'serving' ? '섭취량 (인분)' : '섭취량 (g)'}</label>
+            <label htmlFor={unitId + '-amount'}>
+              {effectiveUnit === 'serving' ? '섭취량 (인분)' : effectiveUnit === 'piece' ? `섭취량 (${pieceLabel})` : '섭취량 (g)'}
+            </label>
             <input
               ref={amountRef}
               id={unitId + '-amount'}
@@ -553,7 +660,7 @@ function DialogBody({
               type="number"
               inputMode="decimal"
               min={0.1}
-              max={effectiveUnit === 'serving' ? undefined : 5000}
+              max={effectiveUnit === 'g' ? 5000 : 1000}
               step="0.1"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
@@ -574,15 +681,41 @@ function DialogBody({
               className={ui.input}
               value={effectiveUnit}
               onChange={(e) => setUnit(e.target.value as Unit)}
-              disabled={servingGrams == null}
             >
               <option value="g">g</option>
               {servingGrams != null && <option value="serving">인분 ({formatAmount(servingGrams)}g)</option>}
+              <option value="piece">
+                {pieceLabel}
+                {food?.pieceGrams != null ? ` (${formatAmount(food.pieceGrams)}g)` : ' (무게 입력)'}
+              </option>
             </select>
           </div>
         </div>
+        {effectiveUnit === 'piece' && (
+          <div className={ui.field}>
+            <label htmlFor={unitId + '-piece'}>1{pieceLabel} 무게 (g)</label>
+            <input
+              id={unitId + '-piece'}
+              className={ui.input}
+              type="number"
+              inputMode="decimal"
+              min={0.1}
+              max={2000}
+              step="0.1"
+              value={pieceInput}
+              onChange={(e) => setPieceInput(e.target.value)}
+              aria-invalid={errors.pieceGrams ? true : undefined}
+              aria-describedby={unitId + '-piece-hint'}
+            />
+            <p id={unitId + '-piece-hint'} className={ui.hint}>
+              {food?.pieceCustom ? '내가 정한 무게예요.' : '대략값이에요.'} 고치면 이 음식의 1{pieceLabel} 무게로 저장돼요.
+            </p>
+            {errors.pieceGrams && <p className={ui.fieldError}>{errors.pieceGrams}</p>}
+            {errors.unit && <p className={ui.fieldError}>{errors.unit}</p>}
+          </div>
+        )}
         <p className={`${styles.preview} num`} aria-live="polite" data-testid="add-preview">
-          {effectiveUnit === 'serving' && servingGrams != null && grams > 0 && `= ${formatAmount(grams)}g · `}
+          {effectiveUnit !== 'g' && grams > 0 && `= ${formatAmount(grams)}g · `}
           {preview ? (
             <>
               <strong>{formatKcal(preview.kcal! * r)} kcal</strong>
@@ -616,6 +749,8 @@ function DialogBody({
             {save.isPending ? '저장 중…' : editing ? '수정 저장' : '식단 추가'}
           </button>
         </div>
+        </>
+        )}
         <p className={ui.status} role="status">
           {status}
         </p>

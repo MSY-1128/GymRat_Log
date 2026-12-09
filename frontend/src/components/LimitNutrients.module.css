@@ -239,3 +239,9 @@
   letter-spacing: 0.04em;
   color: var(--text-muted);
 }
+
+/* 일부 기록이 합계에서 빠졌다는 표시(상태 칩 안) */
+.partial {
+  font-weight: 500;
+  opacity: 0.85;
+}

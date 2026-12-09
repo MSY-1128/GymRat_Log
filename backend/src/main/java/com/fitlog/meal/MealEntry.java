@@ -41,6 +41,16 @@ public class MealEntry extends BaseEntity {
     @Column(nullable = false)
     private BigDecimal grams;
 
+    /** 입력한 단위. 인분·개면 수량과 단위당 g도 둔다(다시 열 때 "6개"로 보이게). 합계는 늘 grams로 계산한다. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private MealUnit unit = MealUnit.G;
+
+    private BigDecimal quantity;
+
+    @Column(name = "unit_grams")
+    private BigDecimal unitGrams;
+
     @Column(name = "food_name_snapshot", nullable = false, length = 100)
     private String foodNameSnapshot;
 
@@ -70,21 +80,36 @@ public class MealEntry extends BaseEntity {
     }
 
     public MealEntry(Long userId, LocalDate date, MealType mealType, Food food, BigDecimal grams) {
+        this(userId, date, mealType, food, MealAmount.ofGrams(grams));
+    }
+
+    public MealEntry(Long userId, LocalDate date, MealType mealType, Food food, MealAmount amount) {
         this.userId = userId;
         this.date = date;
         this.mealType = mealType;
-        this.grams = grams;
+        setAmount(amount);
         takeSnapshot(food);
     }
 
-    /** 같은 음식이면 기존 snapshot 유지, 음식이 바뀐 경우에만 새 snapshot을 적용한다. */
     public void update(LocalDate date, MealType mealType, Food food, BigDecimal grams) {
+        update(date, mealType, food, MealAmount.ofGrams(grams));
+    }
+
+    /** 같은 음식이면 기존 snapshot 유지, 음식이 바뀐 경우에만 새 snapshot을 적용한다. */
+    public void update(LocalDate date, MealType mealType, Food food, MealAmount amount) {
         this.date = date;
         this.mealType = mealType;
-        this.grams = grams;
+        setAmount(amount);
         if (!this.food.getId().equals(food.getId())) {
             takeSnapshot(food);
         }
+    }
+
+    private void setAmount(MealAmount amount) {
+        this.grams = amount.grams();
+        this.unit = amount.unit();
+        this.quantity = amount.unit() == MealUnit.G ? null : amount.quantity();
+        this.unitGrams = amount.unit() == MealUnit.G ? null : amount.unitGrams();
     }
 
     private void takeSnapshot(Food food) {
@@ -107,6 +132,9 @@ public class MealEntry extends BaseEntity {
         copy.date = date;
         copy.mealType = mealType;
         copy.grams = grams;
+        copy.unit = unit;
+        copy.quantity = quantity;
+        copy.unitGrams = unitGrams;
         copy.food = food;
         copy.foodNameSnapshot = foodNameSnapshot;
         copy.kcalPer100Snapshot = kcalPer100Snapshot;
@@ -163,6 +191,18 @@ public class MealEntry extends BaseEntity {
 
     public BigDecimal getGrams() {
         return grams;
+    }
+
+    public MealUnit getUnit() {
+        return unit;
+    }
+
+    public BigDecimal getQuantity() {
+        return quantity;
+    }
+
+    public BigDecimal getUnitGrams() {
+        return unitGrams;
     }
 
     public String getFoodNameSnapshot() {

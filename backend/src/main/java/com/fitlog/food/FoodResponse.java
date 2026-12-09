@@ -19,7 +19,13 @@ public record FoodResponse(
         BigDecimal sodiumMg,
         BigDecimal saturatedFatG,
         /* 이 사용자가 즐겨찾기(★)했는지 */
-        boolean favorite
+        boolean favorite,
+        /* 1개 무게(g). 사용자가 정한 값 → 이름으로 찾은 기본값 → null */
+        BigDecimal pieceGrams,
+        /* 개수 단위 이름(알·개·조각·피스) */
+        String pieceLabel,
+        /* pieceGrams가 사용자가 정한 값인지 */
+        boolean pieceCustom
 ) {
 
     public static FoodResponse from(Food f) {
@@ -27,9 +33,17 @@ public record FoodResponse(
     }
 
     public static FoodResponse from(Food f, boolean favorite) {
+        return from(f, favorite, null);
+    }
+
+    /** customPieceGrams: 이 사용자가 정한 1개 무게(없으면 null) */
+    public static FoodResponse from(Food f, boolean favorite, BigDecimal customPieceGrams) {
         LimitNutrients l = f.getLimits();
+        PieceWeights.Piece piece = PieceWeights.defaultFor(f.getName()).orElse(null);
+        BigDecimal pieceGrams = customPieceGrams != null ? customPieceGrams : piece == null ? null : piece.grams();
+        String label = piece == null ? "개" : piece.label();
         return new FoodResponse(f.getId(), f.getName(), f.getKcal(), f.getCarbsG(), f.getProteinG(), f.getFatG(),
                 f.getServingGrams(), f.getSource(), f.isVolumeBased(), l.sugarsG(), l.sodiumMg(), l.saturatedFatG(),
-                favorite);
+                favorite, pieceGrams, label, customPieceGrams != null);
     }
 }

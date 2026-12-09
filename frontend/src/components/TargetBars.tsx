@@ -263,6 +263,7 @@ function TargetRow({
 
 const LIMIT_COLOR: Record<LimitItem['status'], string> = {
   NO_RECORD: 'var(--text-faint)',
+  NO_DATA: 'var(--text-faint)',
   OK: 'var(--ok)',
   NEAR: 'var(--near)',
   OVER: 'var(--over)',

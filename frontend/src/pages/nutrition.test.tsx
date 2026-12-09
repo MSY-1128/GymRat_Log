@@ -88,6 +88,17 @@ describe('당류·나트륨·포화지방', () => {
     expect(within(screen.getByTestId('limit-SODIUM')).getByText('적정')).toBeInTheDocument();
   });
 
+  it('shows "정보 부족" instead of "적정" when no record has the nutrient', async () => {
+    const { state } = createFakeServer();
+    state.meals = [meal(1, 1, '샘플 음식', 100, null, null)];
+    renderWithProviders(<App />, `/meals?date=${DAY}`);
+
+    const sodium = await screen.findByTestId('limit-SODIUM');
+    expect(within(sodium).getByText(/정보 부족/)).toBeInTheDocument();
+    expect(within(sodium).queryByText('적정')).not.toBeInTheDocument();
+    expect(screen.queryByText(/오늘은 세 영양소 모두 상한의 80% 안이에요/)).not.toBeInTheDocument();
+  });
+
   it('sends optional limit nutrients when registering a food and checks sugars against carbs', async () => {
     const user = userEvent.setup();
     const { state } = createFakeServer();

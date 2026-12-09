@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../App';
@@ -54,12 +54,12 @@ describe('식약처 DB 연동', () => {
       ext({ externalCode: 'D202-1', name: '현미밥 마카롱', missingNutrients: ['carbsG', 'fatG'], servingGrams: null }),
     ];
     const user = userEvent.setup();
-    const form = await openMfds(user);
+    await openMfds(user);
 
-    await user.type(within(form).getByLabelText('식약처 DB 검색어'), '현미밥');
+    await user.type(screen.getByLabelText('음식 검색'), '현미밥');
     // 입력만으로는 외부 API를 호출하지 않는다(트래픽 한도 보호)
     expect(state.calls.some((c) => c.path === '/foods/external')).toBe(false);
-    await user.click(within(form).getByRole('button', { name: '검색' }));
+    await user.click(screen.getByRole('button', { name: '검색' }));
 
     const results = await screen.findByRole('list', { name: '식약처 DB 검색 결과' });
     expect(within(results).getByText('원본은 100mL 기준 · 1mL ≈ 1g으로 계산해요')).toBeInTheDocument();
@@ -85,7 +85,8 @@ describe('식약처 DB 연동', () => {
     await waitFor(() =>
       expect(state.calls.find((c) => c.method === 'POST' && c.path === '/meals')?.body).toMatchObject({
         foodId: state.foods.find((f) => f.source === 'MFDS')?.id,
-        grams: 250,
+        unit: 'SERVING',
+        quantity: 1,
       }),
     );
   });
@@ -95,9 +96,9 @@ describe('식약처 DB 연동', () => {
     state.external = [ext({})];
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const user = userEvent.setup();
-    const form = await openMfds(user);
-    await user.type(within(form).getByLabelText('식약처 DB 검색어'), '현미밥');
-    await user.click(within(form).getByRole('button', { name: '검색' }));
+    await openMfds(user);
+    await user.type(screen.getByLabelText('음식 검색'), '현미밥');
+    await user.click(screen.getByRole('button', { name: '검색' }));
     const results = await screen.findByRole('list', { name: '식약처 DB 검색 결과' });
     await user.click(within(results).getByRole('button', { name: '현미밥 가져와서 선택' }));
     expect(await screen.findByText('현미밥', { selector: 'strong' })).toBeInTheDocument();
@@ -131,10 +132,10 @@ describe('식약처 DB 연동', () => {
     const externalCalls = () => state.calls.filter((c) => c.path === '/foods/external');
 
     // 빈 칸에서 Enter는 아무것도 하지 않는다
-    await user.type(within(form).getByLabelText('식약처 DB 검색어'), '{Enter}');
+    await user.type(screen.getByLabelText('음식 검색'), '{Enter}');
     expect(externalCalls()).toHaveLength(0);
 
-    await user.type(within(form).getByLabelText('식약처 DB 검색어'), '현미밥{Enter}');
+    await user.type(screen.getByLabelText('음식 검색'), '현미밥{Enter}');
     expect(await screen.findByRole('list', { name: '식약처 DB 검색 결과' })).toBeInTheDocument();
     expect(externalCalls()).toHaveLength(1);
 
@@ -149,6 +150,7 @@ describe('식약처 DB 연동', () => {
 
     // 위쪽 음식 검색 칸의 Enter는 식단을 제출하지 않고 바로 찾는다
     await user.click(screen.getByRole('tab', { name: '전체' }));
+    await user.clear(screen.getByLabelText('음식 검색'));
     await user.type(screen.getByLabelText('음식 검색'), '닭가슴{Enter}');
     expect(screen.queryByText('음식을 선택해 주세요.')).not.toBeInTheDocument();
     expect(state.calls.some((c) => c.method === 'POST' && c.path === '/meals')).toBe(false);
@@ -168,10 +170,10 @@ describe('식약처 DB 연동', () => {
       },
     });
     const user = userEvent.setup();
-    const form = await openMfds(user);
+    await openMfds(user);
 
-    await user.type(within(form).getByLabelText('식약처 DB 검색어'), '콜라');
-    await user.click(within(form).getByRole('button', { name: '검색' }));
+    await user.type(screen.getByLabelText('음식 검색'), '콜라');
+    await user.click(screen.getByRole('button', { name: '검색' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('MFDS_SERVICE_KEY');
     // 자동 재시도하지 않는다
@@ -181,10 +183,10 @@ describe('식약처 DB 연동', () => {
   it('suggests another scope when nothing is found', async () => {
     createFakeServer();
     const user = userEvent.setup();
-    const form = await openMfds(user);
+    await openMfds(user);
 
-    await user.type(within(form).getByLabelText('식약처 DB 검색어'), '없는음식');
-    await user.click(within(form).getByRole('button', { name: '검색' }));
+    await user.type(screen.getByLabelText('음식 검색'), '없는음식');
+    await user.click(screen.getByRole('button', { name: '검색' }));
 
     expect(await screen.findByText("'없는음식' 검색 결과가 없어요. 검색 범위를 바꿔 보세요.")).toBeInTheDocument();
   });
@@ -206,7 +208,7 @@ describe('식약처 DB 연동', () => {
 
     // 검색어 없이 브랜드만 입력해도 검색할 수 있다
     await user.type(within(form).getByLabelText('브랜드 (선택)'), '맥도날드');
-    await user.click(within(form).getByRole('button', { name: '검색' }));
+    await user.click(within(form).getByRole('button', { name: '브랜드로 검색' }));
 
     const results = await screen.findByRole('list', { name: '식약처 DB 검색 결과' });
     expect(within(results).getByText('외식')).toBeInTheDocument();
@@ -288,8 +290,8 @@ describe('가게 메뉴 대략값', () => {
     const { state } = createFakeServer();
     state.external = [ext({ externalCode: 'D111-1', name: '돈가스', category: '튀김류', kcal: 280, servingGrams: 200 })];
     const user = userEvent.setup();
-    const form = await openMfds(user);
-    await user.type(within(form).getByLabelText('식약처 DB 검색어'), '돈까스{Enter}');
+    await openMfds(user);
+    await user.type(screen.getByLabelText('음식 검색'), '돈까스{Enter}');
     expect(await screen.findByTestId('searched-as')).toHaveTextContent("'돈까스' 결과가 없어 '돈가스'(으)로 찾았어요.");
     expect(within(screen.getByRole('list', { name: '식약처 DB 검색 결과' })).getByText('돈가스')).toBeInTheDocument();
   });
@@ -302,8 +304,8 @@ describe('가게 메뉴 대략값', () => {
       ext({ externalCode: 'K3', name: '김치찌개', category: '찌개 및 전골류', kcal: 35, servingGrams: 300 }),
     ];
     const user = userEvent.setup();
-    const form = await openMfds(user);
-    await user.type(within(form).getByLabelText('식약처 DB 검색어'), '김치찌개{Enter}');
+    await openMfds(user);
+    await user.type(screen.getByLabelText('음식 검색'), '김치찌개{Enter}');
     const results = await screen.findByRole('list', { name: '식약처 DB 검색 결과' });
 
     // 대표값 = 100g 열량 가운데(35kcal) 하나만 먼저 보인다
@@ -324,8 +326,8 @@ describe('가게 메뉴 대략값', () => {
     const { state } = createFakeServer();
     state.external = [ext({ externalCode: 'J1', name: '제육볶음', category: '볶음류', kcal: 151, servingGrams: 100 })];
     const user = userEvent.setup();
-    const form = await openMfds(user);
-    await user.type(within(form).getByLabelText('식약처 DB 검색어'), '제육볶음{Enter}');
+    await openMfds(user);
+    await user.type(screen.getByLabelText('음식 검색'), '제육볶음{Enter}');
     const results = await screen.findByRole('list', { name: '식약처 DB 검색 결과' });
     expect(within(results).getByText(/식당 1인분 ≈ 250g\(대략값\) · 약 378 kcal/)).toBeInTheDocument();
 
@@ -365,13 +367,32 @@ describe('음식 추가 창 닫힘', () => {
   });
 });
 
+describe('뒤로 가기', () => {
+  it('closes the sheet on back (popstate) instead of leaving the page', async () => {
+    createFakeServer();
+    const user = userEvent.setup();
+    renderWithProviders(<App />, `/meals?date=${DAY}`);
+    await user.click(await screen.findByRole('button', { name: '음식 추가' }));
+    await screen.findByRole('dialog', { name: '음식 추가' });
+
+    // 열면 방문 기록이 하나 생긴다
+    await waitFor(() => expect(window.history.state?.fitlogSheet).toBeTruthy());
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // 같은 화면에 머문다
+    expect(screen.getByRole('heading', { name: '식단', level: 1 })).toBeInTheDocument();
+  });
+});
+
 describe('느린 식약처 응답', () => {
   it('selects the imported food right away without waiting for the search to refresh', async () => {
     const { state } = createFakeServer();
     state.external = [ext({})];
     const user = userEvent.setup();
-    const form = await openMfds(user);
-    await user.type(within(form).getByLabelText('식약처 DB 검색어'), '현미밥{Enter}');
+    await openMfds(user);
+    await user.type(screen.getByLabelText('음식 검색'), '현미밥{Enter}');
     const results = await screen.findByRole('list', { name: '식약처 DB 검색 결과' });
     // 가져온 뒤 검색 결과를 다시 받는 요청이 오래 걸려도
     state.externalDelayMs = 4000;
@@ -423,7 +444,9 @@ describe('검색 버튼·Enter', () => {
 
     // 탭으로 옮기면 검색어가 채워져 있지만 외부 API는 아직 부르지 않는다
     const form = within(dialog).getByRole('search', { name: '식약처 식품영양성분DB 검색' });
-    expect(within(form).getByLabelText('식약처 DB 검색어')).toHaveValue('현미밥');
+    expect(screen.getByLabelText('음식 검색')).toHaveValue('현미밥');
+    // 탭 안에는 검색어 칸이 따로 없다(브랜드 칸만)
+    expect(within(form).getAllByRole('searchbox')).toHaveLength(1);
     expect(state.calls.some((c) => c.path === '/foods/external')).toBe(false);
 
     // 위쪽 칸에서 Enter → 식약처 DB 검색
@@ -439,7 +462,7 @@ describe('검색 버튼·Enter', () => {
     const searchButtons = within(dialog).getAllByRole('button', { name: '검색' });
     await user.click(searchButtons[0]!);
     await waitFor(() => expect(state.calls.filter((c) => c.path === '/foods/external')).toHaveLength(2));
-    expect(within(form).getByLabelText('식약처 DB 검색어')).toHaveValue('보리밥');
+    expect(screen.getByLabelText('음식 검색')).toHaveValue('보리밥');
     expect(await within(dialog).findByRole('button', { name: '보리밥 가져와서 선택' })).toBeInTheDocument();
   });
 });

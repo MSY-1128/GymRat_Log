@@ -7,7 +7,7 @@ import { DiaryGroups } from '../components/DiaryGroups';
 import { Icon } from '../components/Icon';
 import { LimitNutrients } from '../components/LimitNutrients';
 import { MealPlan } from '../components/MealPlan';
-import { Empty, ErrorState, Loading } from '../components/QueryState';
+import { ErrorState, Loading } from '../components/QueryState';
 import { Toast, useToast } from '../components/Toast';
 import { formatGram, formatKcal } from '../lib/format';
 import { defaultMealType } from '../lib/meal';
@@ -53,7 +53,8 @@ export function MealsPage() {
         <section className={`${ui.card} ${ui.toneBlue}`} aria-labelledby="meal-list-title">
           <h2 id="meal-list-title" className={ui.cardTitle}>
             기록
-            {summary.isSuccess && (
+            {/* 목록을 못 불러왔거나 불러오는 중이면 합계도 숨긴다(따로 받는 API라 0 kcal가 남아 보이지 않게) */}
+            {summary.isSuccess && meals.isSuccess && (
               <span className={`${styles.total} num`} data-testid="meal-total">
                 합계 {formatKcal(summary.data.consumedKcal)} kcal
               </span>
@@ -65,7 +66,6 @@ export function MealsPage() {
             <ErrorState error={meals.error} onRetry={() => meals.refetch()} />
           ) : (
             <>
-              {meals.data.length === 0 && <Empty>아직 기록이 없어요.</Empty>}
               <DiaryGroups
                 date={date}
                 meals={meals.data}

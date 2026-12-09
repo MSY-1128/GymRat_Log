@@ -151,6 +151,8 @@ export const api = {
         }),
     ),
   recentFoods: (limit: number, sort: RecentSort) => request<RecentFood[]>('/foods/recent' + q({ limit, sort })),
+  setPieceGrams: (id: number, grams: number | null) =>
+    request<Food>(`/foods/${id}/piece`, grams == null ? { method: 'DELETE' } : json('PUT', { grams })),
   setFavorite: (id: number, on: boolean) =>
     request<Food>(`/foods/${id}/favorite`, { method: on ? 'PUT' : 'DELETE' }),
   createFood: (input: FoodInput) => request<Food>('/foods', json('POST', input)),

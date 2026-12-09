@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fitlog.food.FoodRequest;
 import com.fitlog.meal.MealRequest;
 import com.fitlog.meal.MealType;
+import com.fitlog.meal.MealUnit;
 import com.fitlog.profile.Goal;
 import com.fitlog.profile.ProfileRequest;
 import com.fitlog.workout.WorkoutRequest;
@@ -94,7 +95,12 @@ class RequestValidationTest {
         assertThat(invalidFields(new MealRequest(d, MealType.LUNCH, 1L, new BigDecimal("0.1")))).isEmpty();
         assertThat(invalidFields(new MealRequest(d, MealType.LUNCH, 1L, new BigDecimal("5000")))).isEmpty();
         assertThat(invalidFields(new MealRequest(null, null, null, null)))
-                .containsExactlyInAnyOrder("date", "mealType", "foodId", "grams");
+                .containsExactlyInAnyOrder("date", "mealType", "foodId");
+        // 개수: 수량은 0보다 크고 1000 이하(그램이 없어도 된다. g 변환은 서비스가 한다)
+        assertThat(invalidFields(new MealRequest(d, MealType.LUNCH, 1L, null, MealUnit.PIECE, new BigDecimal("0"))))
+                .containsExactly("quantity");
+        assertThat(invalidFields(new MealRequest(d, MealType.LUNCH, 1L, null, MealUnit.PIECE, new BigDecimal("6"))))
+                .isEmpty();
     }
 
     @Test

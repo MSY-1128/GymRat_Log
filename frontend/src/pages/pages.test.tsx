@@ -147,7 +147,7 @@ describe('MealsPage', () => {
     const user = userEvent.setup();
     renderWithProviders(<App />, `/meals?date=${DAY}`);
 
-    expect(await screen.findByText('아직 기록이 없어요.')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '아침 식단 추가하기' })).toHaveTextContent('+ 아침 기록하기');
     expect(await screen.findByTestId('meal-total')).toHaveTextContent('합계 0 kcal');
 
     const dialog = await openDialog(user);
@@ -187,7 +187,8 @@ describe('MealsPage', () => {
     const dialog = await openDialog(user);
 
     await user.click(await within(dialog).findByRole('radio', { name: /닭가슴살/ }));
-    expect(within(dialog).getByLabelText('단위')).toBeDisabled();
+    // 1인분 정보가 없으면 인분 단위가 없다
+    expect(within(dialog).queryByRole('option', { name: /인분/ })).not.toBeInTheDocument();
 
     // 1인분 중량이 있으면 1인분으로 고른다
     await user.click(within(dialog).getByRole('radio', { name: /현미밥/ }));
@@ -200,9 +201,12 @@ describe('MealsPage', () => {
     await waitFor(() =>
       expect(state.calls.find((c) => c.method === 'POST' && c.path === '/meals')?.body).toMatchObject({
         foodId: 1,
-        grams: 315,
+        unit: 'SERVING',
+        quantity: 1.5,
       }),
     );
+    // g 변환은 서버가 한다(1.5 × 210g)
+    await waitFor(() => expect(state.meals.at(-1)?.grams).toBe(315));
   });
 
   it('shows server field errors and client validation without calling the API', async () => {
@@ -211,8 +215,9 @@ describe('MealsPage', () => {
     renderWithProviders(<App />, `/meals?date=${DAY}`);
     const dialog = await openDialog(user);
 
-    await user.click(within(dialog).getByRole('button', { name: '식단 추가' }));
-    expect(await within(dialog).findByText('음식을 선택해 주세요.')).toBeInTheDocument();
+    // 음식을 고르기 전에는 아래 영역이 한 줄로 접혀 있어 제출할 수 없다
+    expect(within(dialog).queryByRole('button', { name: '식단 추가' })).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/음식을 골라 주세요/)).toHaveTextContent(/에 추가돼요/);
     expect(state.calls.some((c) => c.method === 'POST')).toBe(false);
 
     state.failures.set('POST /meals', {
@@ -243,11 +248,12 @@ describe('MealsPage', () => {
 
     await user.click(screen.getByRole('button', { name: '아침 식단 추가하기' }));
     const dialog = await screen.findByRole('dialog', { name: '음식 추가' });
-    const mealTypes = within(dialog).getByRole('group', { name: '식사 구분' });
-    expect(within(mealTypes).getByRole('radio', { name: '아침' })).toBeChecked();
+    expect(within(dialog).getByText(/음식을 골라 주세요/)).toHaveTextContent('아침에 추가돼요');
 
     await user.click(within(dialog).getByRole('tab', { name: '전체' }));
     await user.click(await within(dialog).findByRole('radio', { name: /닭가슴살/ }));
+    const mealTypes = within(dialog).getByRole('group', { name: '식사 구분' });
+    expect(within(mealTypes).getByRole('radio', { name: '아침' })).toBeChecked();
     await user.click(within(dialog).getByRole('button', { name: '식단 추가' }));
     await waitFor(() =>
       expect(state.calls.find((c) => c.method === 'POST' && c.path === '/meals')?.body).toMatchObject({
@@ -306,12 +312,13 @@ describe('MealsPage', () => {
     const user = userEvent.setup();
     renderWithProviders(<App />, `/meals?date=${DAY}`);
     const dialog = await openDialog(user);
-    await user.click(within(dialog).getByRole('checkbox', { name: '계속 추가' }));
     await user.click(await within(dialog).findByRole('radio', { name: /닭가슴살/ }));
+    await user.click(within(dialog).getByRole('checkbox', { name: '계속 추가' }));
     await user.click(within(dialog).getByRole('button', { name: '식단 추가' }));
     expect(await within(dialog).findByText(/'닭가슴살' 100g을 추가했어요/)).toBeInTheDocument();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(within(dialog).getByText('음식을 골라 주세요.')).toBeInTheDocument();
+    // 아래 영역이 다시 한 줄로 접힌다
+    expect(within(dialog).getByText(/에 추가돼요/)).toBeInTheDocument();
     expect(state.calls.filter((c) => c.method === 'POST' && c.path === '/meals')).toHaveLength(1);
   });
 
@@ -336,7 +343,63 @@ describe('MealsPage', () => {
     expect(screen.getByTestId('meal-group-SNACK')).toHaveTextContent('기록 없음');
   });
 
-  it('deletes a meal after confirmation and undoes it from the toast', async () => {
+  it('records pieces (김밥 6알) and lets me change the weight of one piece', async () => {
+    const { state } = createFakeServer();
+    state.foods.push({
+      id: 50, name: '김밥', kcal: 150, carbsG: 25, proteinG: 5, fatG: 3, servingGrams: null, source: 'DEMO',
+      volumeBased: false, sugarsG: null, sodiumMg: null, saturatedFatG: null, pieceGrams: 23, pieceLabel: '알',
+      pieceCustom: false,
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<App />, `/meals?date=${DAY}`);
+    const dialog = await openDialog(user);
+    await user.click(within(dialog).getByRole('tab', { name: '전체' }));
+    await user.click(await within(dialog).findByRole('radio', { name: /김밥/ }));
+
+    // 1개 무게를 아는 음식은 개수로 시작한다
+    expect(within(dialog).getByLabelText('단위')).toHaveValue('piece');
+    expect(within(dialog).getByRole('option', { name: '알 (23g)' })).toBeInTheDocument();
+    const count = within(dialog).getByLabelText('섭취량 (알)');
+    await user.clear(count);
+    await user.type(count, '6');
+    expect(within(dialog).getByTestId('add-preview')).toHaveTextContent('= 138g');
+    expect(within(dialog).getByTestId('add-preview')).toHaveTextContent('207 kcal');
+    await user.click(within(dialog).getByRole('button', { name: '식단 추가' }));
+
+    // 개수로 보내고 g 변환은 서버가 한다
+    await waitFor(() =>
+      expect(state.calls.find((c) => c.method === 'POST' && c.path === '/meals')?.body).toEqual({
+        date: DAY, mealType: expect.any(String), foodId: 50, unit: 'PIECE', quantity: 6,
+      }),
+    );
+    expect(await screen.findByRole('button', { name: '김밥 양 6알 (138g) 수정' })).toBeInTheDocument();
+
+    // 1알 무게를 고치면 음식에 먼저 저장하고 기록한다
+    const again = await openDialog(user);
+    await user.click(within(again).getByRole('tab', { name: '전체' }));
+    await user.click(await within(again).findByRole('radio', { name: /김밥/ }));
+    const weight = within(again).getByLabelText('1알 무게 (g)');
+    await user.clear(weight);
+    await user.type(weight, '30');
+    await user.click(within(again).getByRole('button', { name: '식단 추가' }));
+    await waitFor(() =>
+      expect(state.calls.find((c) => c.method === 'PUT' && c.path === '/foods/50/piece')?.body).toEqual({ grams: 30 }),
+    );
+    expect(await screen.findByRole('button', { name: '김밥 양 1알 (30g) 수정' })).toBeInTheDocument();
+  });
+
+  it('hides the kcal total when the meal list fails to load', async () => {
+    const { state } = createFakeServer();
+    state.failures.set('GET /meals', { count: 99, status: 503, body: { code: 'UNAVAILABLE', message: '잠시 후' } });
+    renderWithProviders(<App />, `/meals?date=${DAY}`);
+
+    expect(await screen.findByRole('button', { name: '다시 시도' })).toBeInTheDocument();
+    // 합계 API는 성공해도 목록이 없으면 "합계 0 kcal"를 보이지 않는다
+    await waitFor(() => expect(state.calls.some((c) => c.path === '/summary')).toBe(true));
+    expect(screen.queryByTestId('meal-total')).not.toBeInTheDocument();
+  });
+
+  it('deletes a meal without a confirm dialog and undoes it from the toast', async () => {
     const { state } = createFakeServer();
     state.meals.push(meal({}));
     const user = userEvent.setup();
@@ -344,8 +407,8 @@ describe('MealsPage', () => {
 
     await user.click(await screen.findByRole('button', { name: '현미밥 메뉴' }));
     await user.click(screen.getByRole('menuitem', { name: '삭제' }));
-    expect(window.confirm).toHaveBeenCalled();
-    expect(await screen.findByText('아직 기록이 없어요.')).toBeInTheDocument();
+    expect(window.confirm).not.toHaveBeenCalled();
+    expect(await screen.findByRole('button', { name: '간식 식단 추가하기' })).toHaveTextContent('+ 간식 기록하기');
     await waitFor(() => expect(screen.getByTestId('meal-total')).toHaveTextContent('합계 0 kcal'));
     expect(screen.getByText('식단 기록을 삭제했어요.')).toBeInTheDocument();
 
@@ -416,7 +479,7 @@ describe('Date navigation', () => {
     const { fetchMock } = createFakeServer();
     const user = userEvent.setup();
     renderWithProviders(<App />, `/meals?date=${DAY}`);
-    await screen.findByText('아직 기록이 없어요.');
+    await screen.findByRole('button', { name: '아침 식단 추가하기' });
     await user.click(screen.getByRole('button', { name: '이전 날짜' }));
     await waitFor(() =>
       expect(fetchMock.mock.calls.map((c) => String(c[0]))).toContain('/api/v1/meals?date=2026-03-09'),

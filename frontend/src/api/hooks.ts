@@ -268,6 +268,17 @@ export function useToggleFavorite() {
   });
 }
 
+/** 음식별 1개 무게(g) 정하기. null이면 기본값으로 되돌린다. */
+export function useSetPieceGrams() {
+  const invalidate = useInvalidate();
+  return useMutation({
+    mutationFn: ({ id, grams }: { id: number; grams: number | null }) => api.setPieceGrams(id, grams),
+    onSuccess: () => {
+      void invalidate('foods', 'recent-foods');
+    },
+  });
+}
+
 /** 고른 기록을 다른 날짜(·끼니)로 복사. mealType이 null이면 원래 끼니. */
 export function useCopyMeals() {
   const invalidate = useInvalidate();

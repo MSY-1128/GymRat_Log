@@ -66,6 +66,8 @@
 | GET | /foods/recent?limit=20&sort=RECENT | 최근에 기록한 음식 `[{food, lastGrams, lastMealType, lastEatenOn, timesEaten}]`. 최근 기록 500건 안에서 음식별로 묶는다. `sort`: `RECENT`(최근 먹은 순)·`FREQUENT`(자주 먹은 순), `limit` 1~50. 내 목록에서 지운 음식은 뺀다 |
 | PUT | /foods/{id}/favorite | 즐겨찾기 켜기. 결과는 음식(`favorite: true`). 지웠던 음식이면 목록에 되살린다 |
 | DELETE | /foods/{id}/favorite | 즐겨찾기 끄기 |
+| PUT | /foods/{id}/piece | `grams`(0 초과 2000 이하, 소수 첫째 자리). 이 사용자의 1개 무게로 저장한다. 결과는 음식(`pieceCustom: true`) |
+| DELETE | /foods/{id}/piece | 내가 정한 1개 무게를 지우고 기본값으로 되돌린다. 결과는 음식 |
 | POST | /foods | `name`, `kcal`, `carbsG`, `proteinG`, `fatG`(100g 기준), `servingGrams`(nullable), 선택 `sugarsG`(0~100), `sodiumMg`(0~40000), `saturatedFatG`(0~100) |
 | GET | /foods/external?q=&page=0&kind=GENERIC&maker= | 식약처 식품영양성분DB 검색. `kind`: `ALL`·`GENERIC`(일반 음식)·`BRAND`(외식·브랜드 메뉴), `maker`: 브랜드명. 결과 `{items, page, size, totalElements, excluded, searchedAs}`. 첫 페이지 결과가 0건이면 흔한 표기를 DB 표기로 바꿔(돈까스→돈가스, 찌게→찌개, 짜장↔자장 등, 최대 2번) 다시 찾고, 바꾼 표기를 `searchedAs`에 담는다(바꾸지 않았으면 null) |
 | GET | /foods/barcode/{code} | 식품안전나라 바코드 조회. `{barcode, product, match, items}` |
@@ -89,18 +91,27 @@
   - 식약처 원본: 당류 `AMT_NUM7`, 나트륨 `AMT_NUM13`, 포화지방 `AMT_NUM24`. 당류 > 탄수화물, 포화지방 > 지방처럼 앞뒤가 맞지 않는 값은 `null`로 둔다(식품은 빼지 않는다).
   - 직접 등록할 때 당류 > 탄수화물이면 400 `fieldErrors.sugarsG`, 포화지방 > 지방이면 400 `fieldErrors.saturatedFatG`.
   - 이미 가져온 식품을 다시 가져오면(`/foods/import`) 비어 있던 세 값만 검색 결과로 채운다.
+- **1개 무게**(개수 단위 입력용): 음식 응답의 `pieceGrams`, `pieceLabel`(알·개·조각·피스), `pieceCustom`.
+  - `pieceGrams`: 이 사용자가 정한 값(`food_piece`) → 이름으로 찾은 기본값 → `null` 순서. 공유 음식도 사용자마다 따로 정한다.
+  - 기본값(대략값, `PieceWeights`): 김밥 1알 23g, 유부초밥 30g, 초밥 25g, 만두 30g(물만두 15g·왕만두 70g), 송편 20g, 계란 50g, 계란말이 1조각 30g 등. 만둣국·계란국처럼 낱개가 아닌 음식은 제외한다.
 
 ## 식단 `/meals`
 
 | Method | Path | 입력 또는 결과 |
 |---|---|---|
 | GET | /meals?date= | 그날 기록 배열 |
-| POST | /meals | `date`, `mealType`(`BREAKFAST`·`LUNCH`·`DINNER`·`SNACK`), `foodId`, `grams`(0 초과 5000 이하) |
+| POST | /meals | `date`, `mealType`(`BREAKFAST`·`LUNCH`·`DINNER`·`SNACK`), `foodId`, 양은 둘 중 하나: `grams`(0 초과 5000 이하) 또는 `unit`(`SERVING`·`PIECE`) + `quantity`(0 초과 1000 이하) |
 | PUT | /meals/{id} | POST와 같음 |
 | DELETE | /meals/{id} | 204 |
 | POST | /meals/copy | `ids`(1~100개), `date`, `mealType`(null이면 원래 끼니). 201, 만든 기록 배열. 원래 기록의 영양 snapshot을 그대로 복사한다. 내 기록이 아닌 ID가 있으면 404이고 아무것도 만들지 않는다 |
 
 - 응답 필드: `id`, `date`, `mealType`, `foodId`, `grams`, `foodNameSnapshot`, `calculatedKcal`, `carbsG`, `proteinG`, `fatG`, `sugarsG`, `sodiumMg`, `saturatedFatG`(섭취량 기준, 음식에 정보가 없으면 `null`). 세 값도 기록 당시 값으로 snapshot한다
+  - 단위: `unit`(`G`·`SERVING`·`PIECE`), `quantity`·`unitGrams`(인분·개일 때 수량과 단위당 g, `G`면 `null`), `unitLabel`(알·개·인분, `G`면 `g`).
+- **인분·개 입력**: g 변환은 서버가 한다. `grams` = `quantity` × 단위당 g(소수 첫째 자리 반올림). 이때 보낸 `grams`는 쓰지 않는다.
+  - `SERVING`: 음식의 `servingGrams`. 없으면 400 `fieldErrors.unit`.
+  - `PIECE`: 이 사용자의 1개 무게 → 기본값. 둘 다 없으면 400 `fieldErrors.unit`(먼저 `PUT /foods/{id}/piece`).
+  - `quantity`가 없으면 400 `fieldErrors.quantity`, 바꾼 g이 5000을 넘으면 400 `fieldErrors.quantity`. `unit`이 없거나 `G`인데 `grams`가 없으면 400 `fieldErrors.grams`.
+  - 합계·통계는 늘 `grams`로 계산한다. 복사(`/meals/copy`)는 단위·수량도 그대로 복사한다.
 
 ## 운동 종목 `/exercises`
 
@@ -234,7 +245,8 @@
   - 당류(`SUGARS`): 기준 열량 × 20% ÷ 4 g. 식약처 값이 총당류라서 2020 한국인 영양소 섭취기준의 총당류 상한을 쓴다.
   - 포화지방(`SATURATED_FAT`): 기준 열량 × 7% ÷ 9 g (2020 한국인 영양소 섭취기준, 19세 이상)
 - `items[]`: `nutrient`, `label`, `unit`, `today`, `todayMissing`, `average`(기록한 날 평균, 없으면 `null`), `limit`, `limitBasis`, `percent`, `status`, `averageStatus`.
-  - `status`: `NO_RECORD`(기록 없음) · `OK`(상한의 80% 이하) · `NEAR`(80~100%) · `OVER`(초과)
+  - `status`: `NO_RECORD`(기록 없음) · `NO_DATA`(기록은 있지만 모두 이 영양소 정보가 없음. 합계 0을 적정으로 보지 않는다) · `OK`(상한의 80% 이하) · `NEAR`(80~100%) · `OVER`(초과)
+  - 일부 기록만 정보가 없으면 `status`는 정보가 있는 기록으로 판정하고, 빠진 수는 `todayMissing`으로 알린다.
 - 평균 기간: `averageFrom`부터 `date`까지 7일. 그중 식단 기록이 있는 날(`averageDays`)로 나눈다.
 - `advice[]`: 초과(`WARN`)·주의(`INFO`)인 영양소만. `message`, `topFoods`(그날 하루 양의 10% 이상을 준 기록, 최대 3개: `name`, `mealType`, `amount`), `tips`.
   - 그날 운동이 60분 이상이면 나트륨 팁에 땀 손실 안내(ACSM 2007)를 더한다.

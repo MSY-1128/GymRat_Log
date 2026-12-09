@@ -7,6 +7,7 @@ import styles from './LimitNutrients.module.css';
 
 const STATUS: Record<LimitStatus, { label: string; icon: string; cls: string | undefined }> = {
   NO_RECORD: { label: '기록 없음', icon: '–', cls: styles.none },
+  NO_DATA: { label: '정보 부족', icon: '?', cls: styles.none },
   OK: { label: '적정', icon: '✓', cls: styles.ok },
   NEAR: { label: '주의', icon: '!', cls: styles.near },
   OVER: { label: '초과', icon: '▲', cls: styles.over },
@@ -50,7 +51,9 @@ export function LimitNutrients({ date }: { date: string }) {
             ))}
           </ul>
 
-          {guide.data.mealCount > 0 && guide.data.advice.length === 0 && (
+          {guide.data.mealCount > 0 &&
+            guide.data.advice.length === 0 &&
+            guide.data.items.every((i) => i.status === 'OK') && (
             <p className={styles.allOk}>
               <span aria-hidden="true">✓</span> 오늘은 세 영양소 모두 상한의 80% 안이에요.
             </p>
@@ -107,6 +110,10 @@ function Meter({ item }: { item: LimitItem }) {
         <span className={styles.name}>{item.label}</span>
         <span className={`${styles.status} ${s.cls}`}>
           <span aria-hidden="true">{s.icon}</span> {s.label}
+          {/* 일부 기록만 정보가 없으면 판정이 실제보다 낮을 수 있다 */}
+          {item.todayMissing > 0 && item.status !== 'NO_DATA' && item.status !== 'NO_RECORD' && (
+            <span className={styles.partial}> · 일부 제외</span>
+          )}
         </span>
       </div>
       <div

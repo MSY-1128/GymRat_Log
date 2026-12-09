@@ -71,10 +71,14 @@ public class LimitGuideService {
             BigDecimal average = recorded.isEmpty() ? null
                     : recorded.stream().map(n::of).reduce(BigDecimal.ZERO, BigDecimal::add)
                             .divide(BigDecimal.valueOf(recorded.size()), 2, RoundingMode.HALF_UP);
-            Status status = today.mealCount() == 0 ? Status.NO_RECORD : status(todayValue, limit);
+            int missing = n.missing(today);
+            Status status = today.mealCount() == 0 ? Status.NO_RECORD
+                    // 기록이 모두 정보가 없으면 합계 0을 "적정"으로 보이지 않게 한다
+                    : missing >= today.mealCount() ? Status.NO_DATA
+                    : status(todayValue, limit);
             Status averageStatus = average == null ? Status.NO_RECORD : status(average, limit);
             int percent = todayValue.multiply(BigDecimal.valueOf(100)).divide(limit, 0, RoundingMode.HALF_UP).intValue();
-            items.add(new Item(n, n.label(), n.unit(), todayValue, n.missing(today), average, limit, n.basis(),
+            items.add(new Item(n, n.label(), n.unit(), todayValue, missing, average, limit, n.basis(),
                     percent, status, averageStatus));
 
             advice(n, status, averageStatus, todayValue, average, limit, percent, recorded.size(),
@@ -108,7 +112,7 @@ public class LimitGuideService {
             }
         } else if (avg == Status.OVER && averageDays > 1) {
             level = Level.WARN;
-            message = (today == Status.NO_RECORD ? "" : "오늘은 괜찮지만 ") + "최근 " + averageDays + "일 평균 " + n.label() + "(" + amount(average, n)
+            message = (today == Status.NO_RECORD || today == Status.NO_DATA ? "" : "오늘은 괜찮지만 ") + "최근 " + averageDays + "일 평균 " + n.label() + "(" + amount(average, n)
                     + ")" + (n == LimitNutrient.SUGARS ? "가" : "이") + " 상한(" + amount(limit, n) + ")을 넘어요.";
         } else if (today == Status.NEAR) {
             level = Level.INFO;

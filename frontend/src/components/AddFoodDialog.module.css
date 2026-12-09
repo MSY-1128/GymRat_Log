@@ -335,3 +335,15 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-2);
 }
+
+/* 음식을 고르기 전: 한 줄만 */
+.addPanel[data-collapsed] {
+  gap: var(--space-1);
+  padding-top: var(--space-3);
+  padding-bottom: var(--space-3);
+}
+
+.pendingMeal {
+  margin-left: 4px;
+  color: var(--text-faint);
+}

@@ -4,6 +4,8 @@ import com.fitlog.common.ApiException;
 import com.fitlog.food.Food;
 import com.fitlog.food.FoodResponse;
 import com.fitlog.food.FoodService;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -36,7 +38,7 @@ public class MealService {
     @Transactional
     public MealResponse create(Long userId, MealRequest r) {
         Food food = foodService.getVisible(userId, r.foodId());
-        MealEntry entry = repository.save(new MealEntry(userId, r.date(), r.mealType(), food, r.grams()));
+        MealEntry entry = repository.save(new MealEntry(userId, r.date(), r.mealType(), food, amount(userId, food, r)));
         return MealResponse.from(entry);
     }
 
@@ -44,8 +46,43 @@ public class MealService {
     public MealResponse update(Long userId, Long id, MealRequest r) {
         MealEntry entry = find(userId, id);
         Food food = foodService.getVisible(userId, r.foodId());
-        entry.update(r.date(), r.mealType(), food, r.grams());
+        entry.update(r.date(), r.mealType(), food, amount(userId, food, r));
         return MealResponse.from(repository.saveAndFlush(entry));
+    }
+
+    static final BigDecimal MAX_GRAMS = BigDecimal.valueOf(5000);
+
+    /**
+     * 입력한 양을 g으로 바꾼다. 인분은 음식의 1회 제공량, 개는 1개 무게(사용자가 정한 값 → 기본값)를 곱한다.
+     * 클라이언트가 계산한 g은 믿지 않는다.
+     */
+    MealAmount amount(Long userId, Food food, MealRequest r) {
+        MealUnit unit = r.unit() == null ? MealUnit.G : r.unit();
+        if (unit == MealUnit.G) {
+            if (r.grams() == null) {
+                throw ApiException.validation("grams", "필수 값입니다.");
+            }
+            return MealAmount.ofGrams(r.grams());
+        }
+        if (r.quantity() == null) {
+            throw ApiException.validation("quantity", "필수 값입니다.");
+        }
+        BigDecimal per = unit == MealUnit.SERVING
+                ? food.getServingGrams()
+                : foodService.pieceGrams(userId, food).orElse(null);
+        if (per == null) {
+            throw ApiException.validation("unit", unit == MealUnit.SERVING
+                    ? "이 음식은 1인분 정보가 없어요. g으로 입력해 주세요."
+                    : "이 음식의 1개 무게를 먼저 정해 주세요.");
+        }
+        BigDecimal grams = r.quantity().multiply(per).setScale(1, RoundingMode.HALF_UP);
+        if (grams.signum() <= 0) {
+            throw ApiException.validation("quantity", "0보다 커야 합니다.");
+        }
+        if (grams.compareTo(MAX_GRAMS) > 0) {
+            throw ApiException.validation("quantity", "합계가 5000g 이하여야 합니다.");
+        }
+        return new MealAmount(grams, unit, r.quantity(), per);
     }
 
     /** 고른 기록을 다른 날짜(·끼니)로 복사한다. 음식 영양값은 원래 기록의 snapshot을 그대로 쓴다. */
@@ -86,10 +123,13 @@ public class MealService {
             picks.sort(Comparator.comparingLong((MealEntry m) -> counts.get(m.getFoodId())).reversed());
         }
         List<MealEntry> top = picks.stream().limit(limit).toList();
-        Set<Long> favoriteIds = foodService.favoriteIds(userId, top.stream().map(MealEntry::getFood).toList());
+        List<Food> topFoods = top.stream().map(MealEntry::getFood).toList();
+        Set<Long> favoriteIds = foodService.favoriteIds(userId, topFoods);
+        Map<Long, BigDecimal> customPieces = foodService.customPieceGrams(userId, topFoods);
         return top.stream()
                 .map(m -> new RecentFoodResponse(
-                        FoodResponse.from(m.getFood(), favoriteIds.contains(m.getFoodId())),
+                        FoodResponse.from(m.getFood(), favoriteIds.contains(m.getFoodId()),
+                                customPieces.get(m.getFoodId())),
                         m.getGrams(), m.getMealType(), m.getDate(), counts.get(m.getFoodId())))
                 .toList();
     }

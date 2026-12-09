@@ -56,6 +56,19 @@ public class FoodController {
         return service.setFavorite(user.id(), id, false);
     }
 
+    /** 1개 무게(g) 정하기(개수 단위 입력용) */
+    @PutMapping("/{id}/piece")
+    public FoodResponse setPiece(@AuthenticationPrincipal AuthUser user, @PathVariable Long id,
+                                 @Valid @RequestBody FoodPieceRequest request) {
+        return service.setPieceGrams(user.id(), id, request.grams());
+    }
+
+    /** 1개 무게를 기본값으로 되돌리기 */
+    @DeleteMapping("/{id}/piece")
+    public FoodResponse resetPiece(@AuthenticationPrincipal AuthUser user, @PathVariable Long id) {
+        return service.setPieceGrams(user.id(), id, null);
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public FoodResponse create(@AuthenticationPrincipal AuthUser user, @Valid @RequestBody FoodRequest request) {
