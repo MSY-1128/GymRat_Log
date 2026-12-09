@@ -122,6 +122,29 @@ Vite가 `/api`를 백엔드로 프록시하므로 브라우저는 상대경로 `
 - 그만 열려면: `tailscale serve --https=443 off` (또는 `tailscale serve reset`).
 - `tailscale funnel`은 **인터넷 전체 공개**이므로 쓰지 마세요.
 
+## 여러 PC에서 하나의 DB 쓰기 (Tailscale)
+
+DB는 PC마다 따로 생깁니다(`docker compose`가 실행한 PC의 Docker 볼륨에 저장되고, git에는 코드만 올라갑니다). 노트북과 데스크톱에서 모두 개발하면서 **기록은 한 곳에** 모으려면, 데스크톱 DB를 기준 DB로 정하고 다른 PC의 백엔드가 Tailscale로 그 DB에 접속하게 합니다. DB 포트는 계속 127.0.0.1에만 열고, Tailscale이 내 tailnet 기기에만 전달합니다.
+
+1. 두 PC 모두 Tailscale을 설치하고 **같은 계정**으로 로그인합니다(MagicDNS 켜기, 위 절 참고).
+2. **데스크톱**(DB가 있는 PC)에서 한 번 실행합니다(재부팅 후에도 유지):
+   ```powershell
+   docker compose up -d --wait
+   tailscale serve --bg --tcp 5433 tcp://127.0.0.1:5433
+   tailscale serve status   # 이 PC의 이름 확인: <데스크톱이름>.<tailnet>.ts.net
+   ```
+3. **노트북**(다른 PC)의 `.env`에서 DB 주소만 바꿉니다. 사용자·비밀번호는 데스크톱 `.env`의 `POSTGRES_USER`·`POSTGRES_PASSWORD`와 같아야 합니다.
+   ```
+   SPRING_DATASOURCE_URL=jdbc:postgresql://<데스크톱이름>.<tailnet>.ts.net:5433/fitlog
+   ```
+   노트북의 DB 컨테이너는 필요 없으므로 `docker compose down`으로 꺼도 됩니다(노트북 로컬 데이터는 볼륨에 남습니다).
+4. 노트북에서 백엔드를 다시 실행합니다(`.\scripts\run-backend.ps1`).
+
+- 노트북에서 개발하는 동안 **데스크톱이 켜져 있고 DB 컨테이너가 실행 중**이어야 합니다. 꺼져 있으면 백엔드가 시작되지 않습니다.
+- **Flyway 마이그레이션은 공유 DB에 바로 적용됩니다.** 한 PC에서 `db/migration`에 새 파일을 추가해 실행했다면, 커밋·push하고 다른 PC에서 바로 pull하세요. 그러지 않으면 다른 PC의 백엔드가 모르는 마이그레이션 때문에 시작에 실패할 수 있습니다.
+- 개발 중 넣은 시험 데이터도 실제 기록과 같은 DB에 남습니다. 자동 테스트(`mvnw verify`)는 Testcontainers의 임시 DB를 쓰므로 공유 DB에 영향이 없습니다.
+- 공유를 그만두려면 데스크톱에서 `tailscale serve --tcp=5433 off`, 노트북 `.env`는 `jdbc:postgresql://127.0.0.1:5433/fitlog`로 되돌립니다. (`tailscale serve reset`은 휴대폰용 5173 설정까지 지웁니다.)
+
 ## 로그인과 계정
 
 - Spring Security 세션 방식. 세션 쿠키 `FITLOG_SESSION`(HttpOnly, SameSite=Lax, 7일)과 CSRF 토큰(`XSRF-TOKEN` 쿠키 → `X-XSRF-TOKEN` 헤더)을 씁니다. 화면의 API 클라이언트가 토큰을 자동으로 붙입니다.
