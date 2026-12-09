@@ -7,7 +7,10 @@ import {
   ENERGY_SYSTEMS,
   EQUIPMENT,
   INTENSITIES,
-  MINUTES_PER_SET,
+  REST_SECONDS_PER_SET,
+  SECONDS_PER_REP,
+  setMinutes as minutesPerSet,
+  strengthMet,
   energyLabel,
   equipmentLabel,
   type BodyPart,
@@ -151,8 +154,9 @@ export function WorkoutsPage() {
           )}
           <div className={`${ui.info} ${ui.spaced}`}>
             <p className={ui.hint}>
-              • 헬스: 들어 올린 무게로 칼로리를 구하는 검증된 식은 없어서, 세트 수로 운동 시간(1세트 ≈ 수행+휴식{' '}
-              {MINUTES_PER_SET}분)을 추정해 MET로 계산해요. 무게·횟수는 볼륨(세트×횟수×무게) 기록용이에요.
+              • 헬스: 들어 올린 무게로 칼로리를 구하는 검증된 식은 없어서, 세트·횟수로 운동 시간(1세트 = 횟수 × {SECONDS_PER_REP}초 + 휴식{' '}
+              {REST_SECONDS_PER_SET / 60}분, 10회면 2.5분)을 추정하고, 체감 강도(가볍게 ×0.7 · 보통 · 힘들게 ×1.2)로 MET를 정해요. 무게는
+              볼륨(세트×횟수×무게) 기록용이에요.
             </p>
             <p className={ui.hint}>• 유산소·무산소+유산소: MET × 3.5 × 체중(kg) ÷ 200 × 분. MET는 체감 강도(가볍게·보통·힘들게)로 정해요.</p>
             <p className={ui.hint}>
@@ -265,7 +269,8 @@ function WorkoutFormInner({ date, editing, weightKg, onDone, onCancel, exercises
       : pace && metForSpeed(sportExercise.speedMetCurve, pace.speed)
     : null;
   const estimate = isGym
-    ? gymExercise && estimateKcal({ mode: 'SETS', met: gymExercise.met, sets: n(sets) || 0 }, weightKg)
+    ? gymExercise &&
+      estimateKcal({ mode: 'SETS', met: strengthMet(gymExercise.met, level), sets: n(sets) || 0, reps: n(reps) || 0 }, weightKg)
     : timeMet != null
       ? estimateKcal({ mode: 'TIME', met: timeMet, minutes: m || 0 }, weightKg)
       : null;
@@ -282,7 +287,7 @@ function WorkoutFormInner({ date, editing, weightKg, onDone, onCancel, exercises
       if (!(Number.isInteger(s) && s >= 1 && s <= 50)) errs.sets = '1~50 사이 정수로 입력해 주세요.';
       if (!(Number.isInteger(r) && r >= 1 && r <= 100)) errs.reps = '1~100 사이 정수로 입력해 주세요.';
       if (!(l >= 0 && l <= 500)) errs.liftedKg = '0~500kg으로 입력해 주세요. 맨몸 운동은 0이에요.';
-      if (gymExercise) input = { date, exerciseId: gymExercise.id, mode: 'SETS', sets: s, reps: r, liftedKg: Math.round(l * 10) / 10 };
+      if (gymExercise) input = { date, exerciseId: gymExercise.id, mode: 'SETS', sets: s, reps: r, liftedKg: Math.round(l * 10) / 10, intensity: level };
     } else {
       if (!sportExercise) errs.exerciseId = '종목을 선택해 주세요.';
       if (!(Number.isInteger(m) && m >= 1 && m <= 1440)) errs.minutes = '1~1440분 사이 정수로 입력해 주세요.';
@@ -417,8 +422,19 @@ function WorkoutFormInner({ date, editing, weightKg, onDone, onCancel, exercises
           </div>
           {n(sets) > 0 && n(reps) > 0 && n(lifted) >= 0 && (
             <p className={ui.hint} data-testid="volume">
-              볼륨 {formatKcal(n(sets) * n(reps) * n(lifted))}kg · 약 {formatAmount(n(sets) * MINUTES_PER_SET)}분 추정
+              볼륨 {formatKcal(n(sets) * n(reps) * n(lifted))}kg · 약 {formatAmount(n(sets) * minutesPerSet(n(reps)))}분 추정
             </p>
+          )}
+          {gymExercise && (
+            <div className={styles.levels} role="radiogroup" aria-label="강도">
+              {INTENSITIES.map((i) => (
+                <label key={i.value} className={styles.level}>
+                  <input type="radio" name={name + '-gym-level'} checked={level === i.value} onChange={() => setLevel(i.value)} />
+                  <span>{i.label}</span>
+                  <span className={styles.met}>MET {formatAmount(strengthMet(gymExercise.met, i.value))}</span>
+                </label>
+              ))}
+            </div>
           )}
         </>
       ) : (

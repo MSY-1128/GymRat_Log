@@ -397,8 +397,17 @@ export interface WorkoutInput {
   speedKmh?: number | null;
 }
 
-/** 헬스 1세트(수행 + 휴식) 추정 시간. 서버 Calculator.MINUTES_PER_SET과 같다. */
-export const MINUTES_PER_SET = 2.5;
+/** 헬스 1회 수행 시간(초)·세트 사이 휴식(초). 서버 Calculator와 같다. */
+export const SECONDS_PER_REP = 3;
+export const REST_SECONDS_PER_SET = 120;
+
+/** 헬스 1세트 시간(분) = (횟수 × 3초 + 휴식 120초) ÷ 60, 소수 둘째 자리. 10회면 2.5분. */
+export const setMinutes = (reps: number): number =>
+  Math.round(((reps * SECONDS_PER_REP + REST_SECONDS_PER_SET) / 60) * 100) / 100;
+
+/** 헬스 체감 강도별 MET 배율(Compendium 웨이트 트레이닝 3.5 · 5.0 · 6.0을 보통 기준으로). 서버 Calculator.strengthMet과 같다. */
+export const STRENGTH_EFFORT: Record<Intensity, number> = { LIGHT: 0.7, MODERATE: 1, VIGOROUS: 1.2 };
+export const strengthMet = (met: number, i: Intensity): number => Math.round(met * STRENGTH_EFFORT[i] * 100) / 100;
 
 export interface DailySummary {
   date: string;

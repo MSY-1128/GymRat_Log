@@ -1,4 +1,4 @@
-import { MINUTES_PER_SET, bodyPartLabel, intensityLabel, type SpeedPoint, type WorkoutEntry } from '../api/types';
+import { bodyPartLabel, setMinutes, intensityLabel, type SpeedPoint, type WorkoutEntry } from '../api/types';
 import { formatAmount, formatKcal } from './format';
 
 /** 기록 한 줄 요약. 예: "가슴 · 4세트 × 10회 × 60kg", "5km · 30분 · 시속 10km", "60분 · 힘들게" */
@@ -8,6 +8,7 @@ export function workoutDetail(w: WorkoutEntry): string {
       return [
         w.bodyPart ? bodyPartLabel(w.bodyPart) : null,
         `${w.sets}세트 × ${w.reps}회 × ${formatAmount(w.liftedKg ?? 0)}kg`,
+        w.intensity && w.intensity !== 'MODERATE' ? intensityLabel(w.intensity) : null,
       ]
         .filter(Boolean)
         .join(' · ');
@@ -51,7 +52,7 @@ export function metForSpeed(curve: SpeedPoint[], speedKmh: number): number | nul
 
 /** 서버와 같은 식으로 미리 보는 칼로리. 값이 부족하면 null. */
 export function estimateKcal(
-  input: { mode: 'TIME'; met: number; minutes: number } | { mode: 'SETS'; met: number; sets: number },
+  input: { mode: 'TIME'; met: number; minutes: number } | { mode: 'SETS'; met: number; sets: number; reps: number },
   weightKg: number | null,
 ): number | null {
   if (weightKg == null) return null;
@@ -59,6 +60,8 @@ export function estimateKcal(
     case 'TIME':
       return input.minutes > 0 ? ((input.met * 3.5 * weightKg) / 200) * input.minutes : null;
     case 'SETS':
-      return input.sets > 0 ? ((input.met * 3.5 * weightKg) / 200) * input.sets * MINUTES_PER_SET : null;
+      return input.sets > 0 && input.reps > 0
+        ? ((input.met * 3.5 * weightKg) / 200) * input.sets * setMinutes(input.reps)
+        : null;
   }
 }

@@ -76,10 +76,33 @@ public final class Calculator {
     }
 
     /**
-     * 헬스 1세트에 드는 시간(세트 수행 약 40~60초 + 휴식 1.5~2분)을 2.5분으로 본다.
-     * 들어 올린 무게로 칼로리를 직접 구하는 검증된 식은 없어서, 세트 수로 운동 시간을 추정해 MET로 계산한다.
+     * 이전 헬스 기록(set_minutes 없음)의 1세트 시간. 새 기록은 횟수로 정한다({@link #setMinutes}).
+     * 들어 올린 무게로 칼로리를 직접 구하는 검증된 식은 없어서, 세트 시간과 체감 강도별 MET로 계산한다.
      */
     public static final BigDecimal MINUTES_PER_SET = new BigDecimal("2.5");
+    /** 1회 수행 시간(올리기 1초 + 내리기 2초 정도의 보통 템포) */
+    public static final int SECONDS_PER_REP = 3;
+    /** 세트 사이 휴식(근비대·근력 운동 권장 1~3분의 중간, ACSM 2009) */
+    public static final int REST_SECONDS_PER_SET = 120;
+
+    /** 헬스 1세트 시간(분) = (횟수 × 3초 + 휴식 120초) ÷ 60. 10회면 2.5분. 소수 둘째 자리. */
+    public static BigDecimal setMinutes(int reps) {
+        return BigDecimal.valueOf((long) reps * SECONDS_PER_REP + REST_SECONDS_PER_SET)
+                .divide(BigDecimal.valueOf(60), 2, java.math.RoundingMode.HALF_UP);
+    }
+
+    /**
+     * 헬스 체감 강도별 MET 배율. Compendium of Physical Activities의 웨이트 트레이닝 가볍게 3.5 · 보통 5.0 · 힘들게 6.0을
+     * 보통 기준으로 나눈 값(0.7 · 1.0 · 1.2)을 종목 MET에 곱한다.
+     */
+    public static BigDecimal strengthMet(BigDecimal met, com.fitlog.exercise.Intensity intensity) {
+        BigDecimal factor = switch (intensity) {
+            case LIGHT -> new BigDecimal("0.7");
+            case MODERATE -> BigDecimal.ONE;
+            case VIGOROUS -> new BigDecimal("1.2");
+        };
+        return met.multiply(factor).setScale(2, java.math.RoundingMode.HALF_UP);
+    }
 
     /** 운동 kcal = MET × 3.5 × 체중kg / 200 × 분. 휴식 대사를 포함한 총 소모 추정치. */
     public static BigDecimal exerciseKcal(BigDecimal met, BigDecimal weightKg, int minutes) {
@@ -90,9 +113,9 @@ public final class Calculator {
         return met.multiply(OXYGEN_ML).multiply(weightKg).divide(TWO_HUNDRED).multiply(minutes);
     }
 
-    /** 헬스 추정 시간 = 세트 수 × 2.5분. */
-    public static BigDecimal strengthMinutes(int sets) {
-        return MINUTES_PER_SET.multiply(BigDecimal.valueOf(sets));
+    /** 헬스 추정 시간 = 세트 수 × 1세트 시간(없으면 이전 기록의 2.5분). */
+    public static BigDecimal strengthMinutes(int sets, BigDecimal setMinutes) {
+        return (setMinutes != null ? setMinutes : MINUTES_PER_SET).multiply(BigDecimal.valueOf(sets));
     }
 
     /** 거리 기반 kcal = 거리 계수(kcal/kg/km) × 체중kg × km. 달리기는 속도와 거의 무관하게 약 1kcal/kg/km. */

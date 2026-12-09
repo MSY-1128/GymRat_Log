@@ -77,7 +77,9 @@ public class WorkoutService {
             require(errors, "reps", r.reps());
             require(errors, "liftedKg", r.liftedKg());
             fail(errors);
-            return WorkoutDetail.sets(r.sets(), r.reps(), r.liftedKg());
+            Intensity effort = r.intensity() == null ? Intensity.MODERATE : r.intensity();
+            return WorkoutDetail.sets(r.sets(), r.reps(), r.liftedKg(), effort,
+                    Calculator.strengthMet(exercise.getMet(), effort));
         }
 
         require(errors, "minutes", r.minutes());

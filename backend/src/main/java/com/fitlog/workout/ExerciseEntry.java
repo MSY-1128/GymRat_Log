@@ -80,6 +80,10 @@ public class ExerciseEntry extends BaseEntity {
     @Column(name = "speed_kmh")
     private BigDecimal speedKmh;
 
+    /** 헬스 1세트 시간(분). 이전 기록은 null(2.5분) */
+    @Column(name = "set_minutes")
+    private BigDecimal setMinutes;
+
     protected ExerciseEntry() {
     }
 
@@ -119,6 +123,7 @@ public class ExerciseEntry extends BaseEntity {
         this.intensityBasis = d.basis();
         this.intensity = d.intensity();
         this.speedKmh = d.speedKmh();
+        this.setMinutes = d.setMinutes();
         if (d.mode() != WorkoutMode.DISTANCE) {
             // 이전 거리 기록을 다른 방식으로 바꾸면 km당 계수는 더 쓰지 않는다
             this.kcalPerKgKmSnapshot = null;
@@ -135,7 +140,7 @@ public class ExerciseEntry extends BaseEntity {
         return switch (mode) {
             case TIME -> Calculator.exerciseKcal(metSnapshot, weightKgSnapshot, minutes);
             case DISTANCE -> Calculator.distanceKcal(kcalPerKgKmSnapshot, weightKgSnapshot, distanceKm);
-            case SETS -> Calculator.exerciseKcal(metSnapshot, weightKgSnapshot, Calculator.strengthMinutes(sets));
+            case SETS -> Calculator.exerciseKcal(metSnapshot, weightKgSnapshot, Calculator.strengthMinutes(sets, setMinutes));
         };
     }
 
@@ -144,7 +149,7 @@ public class ExerciseEntry extends BaseEntity {
         return switch (mode) {
             case TIME -> BigDecimal.valueOf(minutes);
             case DISTANCE -> minutes == null ? BigDecimal.ZERO : BigDecimal.valueOf(minutes);
-            case SETS -> Calculator.strengthMinutes(sets);
+            case SETS -> Calculator.strengthMinutes(sets, setMinutes);
         };
     }
 

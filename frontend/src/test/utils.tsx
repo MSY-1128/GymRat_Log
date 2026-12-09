@@ -30,6 +30,7 @@ import type {
   User,
   WorkoutEntry,
 } from '../api/types';
+import { setMinutes, strengthMet } from '../api/types';
 
 export function renderWithProviders(ui: ReactElement, route = '/') {
   const client = createQueryClient(true);
@@ -712,12 +713,12 @@ export function createFakeServer() {
       const mode = body.mode === 'SETS' ? 'SETS' : 'TIME';
       // 시간 운동: 체감 강도 또는 속도(거리 ÷ 시간)로 MET를 정한다
       const basis = mode === 'SETS' ? null : body.distanceKm != null ? 'DISTANCE' : body.speedKmh != null ? 'SPEED' : 'LEVEL';
-      const intensity = basis === 'LEVEL' ? (body.intensity ?? 'MODERATE') : null;
+      const intensity = mode === 'SETS' || basis === 'LEVEL' ? (body.intensity ?? 'MODERATE') : null;
       const speed = basis === 'DISTANCE' ? Math.round(((body.distanceKm * 60) / body.minutes) * 100) / 100 : basis === 'SPEED' ? body.speedKmh : null;
       const km = basis === 'DISTANCE' ? body.distanceKm : basis === 'SPEED' ? Math.round(((body.speedKmh * body.minutes) / 60) * 100) / 100 : null;
       const met =
-        mode === 'SETS' ? ex.met : speed != null ? metForSpeed(ex.speedMetCurve, speed) : intensity === 'LIGHT' ? ex.metLight! : intensity === 'VIGOROUS' ? ex.metVigorous! : ex.met;
-      const duration = mode === 'SETS' ? body.sets * 2.5 : body.minutes;
+        mode === 'SETS' ? strengthMet(ex.met, intensity!) : speed != null ? metForSpeed(ex.speedMetCurve, speed) : intensity === 'LIGHT' ? ex.metLight! : intensity === 'VIGOROUS' ? ex.metVigorous! : ex.met;
+      const duration = mode === 'SETS' ? Math.round(body.sets * setMinutes(body.reps) * 100) / 100 : body.minutes;
       const entry: WorkoutEntry = {
         id: prev?.id ?? state.nextId++,
         date: body.date,

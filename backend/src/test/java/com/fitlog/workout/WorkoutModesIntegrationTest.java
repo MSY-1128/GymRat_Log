@@ -126,6 +126,46 @@ class WorkoutModesIntegrationTest {
     }
 
     @Test
+    void strengthRepsAndEffortChangeTheEstimate() throws Exception {
+        // 5회 → 1세트 (5×3초 + 120초) ÷ 60 = 2.25분, 4세트 9분. 힘들게: MET 5.0 × 1.2 = 6.0
+        // 6.0 × 3.5 × 70 / 200 × 9 = 66.15 kcal
+        String body = create("""
+                {"date":"%s","exerciseId":%d,"mode":"SETS","sets":4,"reps":5,"liftedKg":100,"intensity":"VIGOROUS"}
+                """.replace("%d", String.valueOf(bench)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.intensity").value("VIGOROUS"))
+                .andExpect(jsonPath("$.metSnapshot").value(6.0))
+                .andExpect(jsonPath("$.durationMinutes").value(9.0))
+                .andExpect(jsonPath("$.calculatedKcal").value(closeTo(66.15, 0.001)))
+                .andReturn().getResponse().getContentAsString();
+        long id = ((Number) JsonPath.read(body, "$.id")).longValue();
+
+        // 20회 · 가볍게: 1세트 3분, 4세트 12분, MET 3.5 → 3.5 × 3.5 × 70 / 200 × 12 = 51.45 kcal
+        send(put("/api/v1/workouts/" + id), """
+                {"date":"%s","exerciseId":%d,"mode":"SETS","sets":4,"reps":20,"liftedKg":40,"intensity":"LIGHT"}
+                """.replace("%d", String.valueOf(bench)).formatted(DAY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.intensity").value("LIGHT"))
+                .andExpect(jsonPath("$.metSnapshot").value(3.5))
+                .andExpect(jsonPath("$.durationMinutes").value(12.0))
+                .andExpect(jsonPath("$.calculatedKcal").value(closeTo(51.45, 0.001)));
+    }
+
+    @Test
+    void olderStrengthRecordsKeepTwoAndAHalfMinutesPerSet() throws Exception {
+        String body = create("""
+                {"date":"%s","exerciseId":%d,"mode":"SETS","sets":4,"reps":5,"liftedKg":60}
+                """.replace("%d", String.valueOf(bench))).andReturn().getResponse().getContentAsString();
+        long id = ((Number) JsonPath.read(body, "$.id")).longValue();
+        // V14 이전 기록처럼 1세트 시간이 없고 강도도 없으면 세트 × 2.5분, 보통 MET 그대로
+        jdbc.update("UPDATE exercise_entry SET set_minutes = NULL, intensity = NULL WHERE id = ?", id);
+
+        mvc.perform(get("/api/v1/workouts").param("date", DAY))
+                .andExpect(jsonPath("$[0].durationMinutes").value(10.0))
+                .andExpect(jsonPath("$[0].calculatedKcal").value(61.25));
+    }
+
+    @Test
     void timeWithLevelUsesIntensityMet() throws Exception {
         // 강도를 생략하면 보통: 7.3 × 1.225 × 60 = 536.55
         create("""

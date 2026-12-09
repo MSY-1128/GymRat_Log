@@ -14,7 +14,7 @@ import java.time.LocalDate;
 /**
  * 기록 방식(mode)에 따라 필요한 값이 다르다. 생략하면 TIME.
  * TIME: minutes + 강도(intensity 또는 distanceKm 또는 speedKmh 중 하나, 생략하면 보통) /
- * SETS: sets, reps, liftedKg(맨몸은 0). DISTANCE는 이전 형식으로, minutes가 있으면 TIME + 거리로 저장한다.
+ * SETS: sets, reps, liftedKg(맨몸은 0), intensity(체감 강도, 생략하면 보통). DISTANCE는 이전 형식으로, minutes가 있으면 TIME + 거리로 저장한다.
  * 방식별 필수 여부와 운동 종류와의 조합은 서비스에서 검증한다.
  */
 public record WorkoutRequest(

@@ -146,9 +146,12 @@
 **입력**: 공통으로 `date`, `exerciseId`, `mode`(생략하면 `TIME`)를 보낸다.
 
 - **`SETS`(헬스 종목 전용)**
-  - 입력: `sets`(1~50), `reps`(1~100), `liftedKg`(0~500, 맨몸은 0)
-  - kcal = MET × 3.5 × 체중 ÷ 200 × (세트 × 2.5분)
-  - 무게·횟수는 볼륨 기록용이다. 무게로 칼로리를 구하는 검증된 식이 없다.
+  - 입력: `sets`(1~50), `reps`(1~100), `liftedKg`(0~500, 맨몸은 0), `intensity`(선택, `LIGHT`·`MODERATE`·`VIGOROUS`, 생략하면 보통)
+  - 1세트 시간 = (횟수 × 3초 + 휴식 120초) ÷ 60분(소수 둘째 자리). 10회면 2.5분, 5회 2.25분, 15회 2.75분.
+  - MET = 종목 MET × 강도 배율(가볍게 0.7 · 보통 1.0 · 힘들게 1.2, Compendium 웨이트 트레이닝 3.5·5.0·6.0 기준). `metSnapshot`에 저장한다.
+  - kcal = MET × 3.5 × 체중 ÷ 200 × (세트 × 1세트 시간)
+  - 무게는 볼륨 기록용이다. 무게로 칼로리를 구하는 검증된 식이 없다.
+  - V14 이전 헬스 기록(`set_minutes`·`intensity` 없음)은 세트 × 2.5분 · 기록 당시 MET 그대로 계산한다. 수정하면 새 방식으로 다시 계산한다.
 - **`TIME`(헬스가 아닌 운동 전용)**
   - 입력: `minutes`(1~1440, 필수)와 강도 하나. 강도는 아래 셋 중 하나만 보낼 수 있다.
     - `intensity`: `LIGHT`·`MODERATE`·`VIGOROUS`. 강도를 생략하면 `MODERATE`
@@ -167,7 +170,7 @@
 **응답 필드**
 
 - 기록: `id`, `date`, `exerciseId`, `mode`, `minutes`, `distanceKm`, `sets`, `reps`, `liftedKg`
-- 계산값: `volumeKg`, `durationMinutes`(헬스는 세트 × 2.5분), `calculatedKcal`
+- 계산값: `volumeKg`, `durationMinutes`(헬스는 세트 × 1세트 시간), `calculatedKcal`
 - 강도: `intensityBasis`(`LEVEL`·`DISTANCE`·`SPEED`, 이전 시간 기록은 null), `intensity`, `speedKmh`
 - 종목 정보: `bodyPart`, `energySystem`
 - snapshot: `nameSnapshot`, `weightKgSnapshot`, `metSnapshot`(이 기록에 적용한 MET), `kcalPerKgKmSnapshot`(이전 거리 기록만)

@@ -82,13 +82,27 @@ describe('운동 기록', () => {
     // 6 × 3.5 × 70 / 200 × (4 × 2.5분) = 73.5
     expect(within(form).getByTestId('volume')).toHaveTextContent('볼륨 4,000kg · 약 10분 추정');
     expect(within(form).getByTestId('estimate')).toHaveTextContent('74 kcal');
+
+    // 횟수: 5회 → 1세트 (5×3초 + 2분) = 2.25분, 4세트 9분 → 6 × 1.225 × 9 = 66.15
+    await user.clear(within(form).getByLabelText('횟수 (회)'));
+    await user.type(within(form).getByLabelText('횟수 (회)'), '5');
+    expect(within(form).getByTestId('volume')).toHaveTextContent('볼륨 2,000kg · 약 9분 추정');
+    expect(within(form).getByTestId('estimate')).toHaveTextContent('66 kcal');
+    // 강도: 힘들게 → MET 6 × 1.2 = 7.2 → 7.2 × 1.225 × 9 = 79.38
+    const effort = within(form).getByRole('radiogroup', { name: '강도' });
+    expect(within(effort).getByRole('radio', { name: /보통/ })).toBeChecked();
+    await user.click(within(effort).getByRole('radio', { name: /힘들게/ }));
+    expect(within(effort).getByText('MET 7.2')).toBeInTheDocument();
+    expect(within(form).getByTestId('estimate')).toHaveTextContent('79 kcal');
     await user.click(within(form).getByRole('button', { name: '운동 추가' }));
 
     await waitFor(() =>
-      expect(posted(state)).toEqual({ date: DAY, exerciseId: 5, mode: 'SETS', sets: 4, reps: 10, liftedKg: 100 }),
+      expect(posted(state)).toEqual({
+        date: DAY, exerciseId: 5, mode: 'SETS', sets: 4, reps: 5, liftedKg: 100, intensity: 'VIGOROUS',
+      }),
     );
-    const item = await screen.findByText('하체 · 4세트 × 10회 × 100kg');
-    expect(item.closest('li')).toHaveTextContent('74 kcal');
+    const item = await screen.findByText('하체 · 4세트 × 5회 × 100kg · 힘들게');
+    expect(item.closest('li')).toHaveTextContent('79 kcal');
     expect(item.closest('li')).toHaveTextContent('무산소');
   });
 

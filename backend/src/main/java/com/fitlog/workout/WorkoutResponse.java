@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * @param durationMinutes 운동 시간(헬스는 세트 × 2.5분 추정, 거리 기록에 시간이 없으면 0)
+ * @param durationMinutes 운동 시간(헬스는 세트 × (횟수 × 3초 + 휴식 2분) 추정, 이전 헬스 기록은 세트 × 2.5분, 거리 기록에 시간이 없으면 0)
  * @param volumeKg        헬스 볼륨(세트 × 횟수 × 무게). 헬스가 아니면 null
  * @param bodyPart        헬스 종목의 부위. 헬스가 아니면 null
  * @param intensityBasis  시간 운동의 강도 기준(LEVEL·DISTANCE·SPEED). 이전 시간 기록은 null(보통)
