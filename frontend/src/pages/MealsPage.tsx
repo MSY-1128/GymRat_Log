@@ -6,6 +6,7 @@ import { DateNav } from '../components/DateNav';
 import { DiaryGroups } from '../components/DiaryGroups';
 import { Icon } from '../components/Icon';
 import { LimitNutrients } from '../components/LimitNutrients';
+import { MacroNutrients } from '../components/MacroNutrients';
 import { MealPlan } from '../components/MealPlan';
 import { ErrorState, Loading } from '../components/QueryState';
 import { Toast, useToast } from '../components/Toast';
@@ -84,7 +85,10 @@ export function MealsPage() {
             </>
           )}
         </section>
-        <LimitNutrients date={date} />
+        <div className={styles.side}>
+          <MacroNutrients date={date} />
+          <LimitNutrients date={date} />
+        </div>
       </div>
       <MealPlan date={date} />
 

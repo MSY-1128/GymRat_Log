@@ -10,6 +10,10 @@ import type {
   MealInput,
   MealType,
   MfdsKind,
+  Paper,
+  PaperCategory,
+  PaperPage,
+  PaperSearch,
   ProfileInput,
   RecentSort,
   User,
@@ -31,6 +35,10 @@ export const keys = {
   summary: (date: string) => ['summary', date] as const,
   stats: (from: string, to: string) => ['stats', from, to] as const,
   limits: (date: string) => ['limits', date] as const,
+  macros: (date: string) => ['macros', date] as const,
+  papers: (s: PaperSearch) => ['papers', s.category, s.q, s.page, s.sort, s.evidence, s.freeFullText] as const,
+  paperAbstract: (pmid: string) => ['paper-abstract', pmid] as const,
+  paperScraps: ['paper-scraps'] as const,
   mealPlan: (goal: string, variant: number) => ['meal-plan', goal, variant] as const,
   body: (from: string, to: string) => ['body', from, to] as const,
   bodyAnalysis: (id: number) => ['body-analysis', id] as const,
@@ -167,7 +175,7 @@ export function useSaveProfile() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (input: ProfileInput) => api.saveProfile(input),
-    onSuccess: () => invalidate('profile', 'summary', 'stats', 'limits', 'meal-plan', 'body-analysis'),
+    onSuccess: () => invalidate('profile', 'summary', 'stats', 'limits', 'macros', 'meal-plan', 'body-analysis'),
   });
 }
 
@@ -181,7 +189,7 @@ export function useSaveBodyComposition() {
   return useMutation({
     mutationFn: ({ id, input }: { id?: number; input: BodyCompositionInput }) =>
       id == null ? api.createBodyComposition(input) : api.updateBodyComposition(id, input),
-    onSuccess: () => invalidate('body', 'body-analysis', 'profile', 'limits', 'meal-plan'),
+    onSuccess: () => invalidate('body', 'body-analysis', 'profile', 'limits', 'macros', 'meal-plan'),
   });
 }
 
@@ -189,7 +197,7 @@ export function useDeleteBodyComposition() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (id: number) => api.deleteBodyComposition(id),
-    onSuccess: () => invalidate('body', 'body-analysis', 'profile', 'limits', 'meal-plan'),
+    onSuccess: () => invalidate('body', 'body-analysis', 'profile', 'limits', 'macros', 'meal-plan'),
   });
 }
 
@@ -230,7 +238,7 @@ export function useSaveMeal() {
   return useMutation({
     mutationFn: ({ id, input }: { id?: number; input: MealInput }) =>
       id == null ? api.createMeal(input) : api.updateMeal(id, input),
-    onSuccess: () => invalidate('meals', 'summary', 'stats', 'limits', 'recent-foods'),
+    onSuccess: () => invalidate('meals', 'summary', 'stats', 'limits', 'macros', 'recent-foods'),
   });
 }
 
@@ -238,7 +246,7 @@ export function useDeleteMeal() {
   const invalidate = useInvalidate();
   return useMutation({
     mutationFn: (id: number) => api.deleteMeal(id),
-    onSuccess: () => invalidate('meals', 'summary', 'stats', 'limits', 'recent-foods'),
+    onSuccess: () => invalidate('meals', 'summary', 'stats', 'limits', 'macros', 'recent-foods'),
   });
 }
 
@@ -285,6 +293,52 @@ export function useCopyMeals() {
   return useMutation({
     mutationFn: ({ ids, date, mealType }: { ids: number[]; date: string; mealType: MealType | null }) =>
       api.copyMeals(ids, date, mealType),
-    onSuccess: () => invalidate('meals', 'summary', 'stats', 'limits', 'recent-foods'),
+    onSuccess: () => invalidate('meals', 'summary', 'stats', 'limits', 'macros', 'recent-foods'),
+  });
+}
+
+/** 하루 탄수화물·단백질·지방과 목표·최근 7일 평균 비교. 식단·프로필을 바꾸면 'macros'를 무효화한다. */
+export const useMacroGuide = (date: string) =>
+  useQuery({ queryKey: keys.macros(date), queryFn: () => api.getMacroGuide(date) });
+
+/** PubMed 분야별 논문. 요청 수 제한(초당 3건)이 있어 자동 재시도하지 않는다. */
+export const usePapers = (search: PaperSearch, enabled = true) =>
+  useQuery({
+    queryKey: keys.papers(search),
+    queryFn: () => api.searchPapers(search),
+    enabled,
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+
+/** 초록은 바뀌지 않으므로 한 번 받으면 다시 받지 않는다. */
+export const usePaperAbstract = (pmid: string, enabled: boolean) =>
+  useQuery({
+    queryKey: keys.paperAbstract(pmid),
+    queryFn: () => api.getPaperAbstract(pmid),
+    enabled,
+    staleTime: Infinity,
+    retry: false,
+  });
+
+export const usePaperScraps = (enabled = true) =>
+  useQuery({ queryKey: keys.paperScraps, queryFn: api.getPaperScraps, enabled });
+
+/** 스크랩 켜기/끄기. 검색 결과의 표시(☆/★)는 다시 받지 않고 바로 바꾼다. */
+export function useToggleScrap() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ paper, category }: { paper: Paper; category: PaperCategory | null }) =>
+      paper.scrapped ? api.unscrapPaper(paper.pmid) : api.scrapPaper(paper.pmid, category),
+    onSuccess: (_data, { paper }) => {
+      const scrapped = !paper.scrapped;
+      qc.setQueriesData<PaperPage>({ queryKey: ['papers'] }, (old) =>
+        old
+          ? { ...old, items: old.items.map((p) => (p.pmid === paper.pmid ? { ...p, scrapped } : p)) }
+          : old,
+      );
+      return qc.invalidateQueries({ queryKey: keys.paperScraps });
+    },
   });
 }

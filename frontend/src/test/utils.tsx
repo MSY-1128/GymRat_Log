@@ -19,9 +19,13 @@ import type {
   LimitAdvice,
   LimitGuide,
   LimitItem,
+  MacroGuide,
+  MacroItem,
   MealEntry,
   MealPlan,
   Muscle,
+  Paper,
+  PaperAbstract,
   Profile,
   User,
   WorkoutEntry,
@@ -188,6 +192,13 @@ export function createFakeServer() {
     bodies: [] as BodyFixture[],
     /** 줄여야 할 부분 안내(테스트가 넣는다) */
     limitAdvice: [] as LimitAdvice[],
+    /** 논문 검색 결과(분야·검색어와 상관없이 이 목록을 돌려준다). totalElements는 papersTotal */
+    papers: [] as Paper[],
+    papersTotal: 0,
+    /** 한국어 검색어를 이렇게 바꿨다고 알린다 */
+    papersSearchedAs: null as string | null,
+    scraps: [] as Paper[],
+    abstracts: {} as Record<string, PaperAbstract['sections']>,
     nextId: 100,
     /** 식약처 검색 응답을 이만큼(ms) 늦춘다(실제 외부 API처럼 느릴 때) */
     externalDelayMs: 0,
@@ -245,6 +256,34 @@ export function createFakeServer() {
         averageStatus: status(today, limit),
       })),
       advice: state.limitAdvice,
+    };
+  };
+
+  const macroGuide = (date: string): MacroGuide => {
+    const s = summary(date);
+    const t = state.profile ? profileView()?.macroTargets ?? null : null;
+    const rows: [MacroItem['nutrient'], string, number, number | null, number][] = [
+      ['CARBS', '탄수화물', s.carbsG, t?.carbsG ?? null, 4],
+      ['PROTEIN', '단백질', s.proteinG, t?.proteinG ?? null, 4],
+      ['FAT', '지방', s.fatG, t?.fatG ?? null, 9],
+    ];
+    const kcal = s.carbsG * 4 + s.proteinG * 4 + s.fatG * 9;
+    const status = (n: MacroItem['nutrient'], v: number, target: number | null): MacroItem['status'] =>
+      target == null ? 'NO_TARGET' : v < target * 0.8 ? 'LOW' : n !== 'PROTEIN' && v > target * 1.1 ? 'HIGH' : 'OK';
+    return {
+      date,
+      averageFrom: date,
+      averageDays: s.mealCount > 0 ? 1 : 0,
+      mealCount: s.mealCount,
+      targetKcal: t?.kcal ?? null,
+      items: rows.map(([nutrient, label, today, target, per]) => ({
+        nutrient, label, today, average: s.mealCount > 0 ? today : null, target,
+        targetBasis: '목표 기준', percent: target ? Math.round((today / target) * 100) : null,
+        kcalShare: kcal > 0 ? Math.round(((today * per) / kcal) * 100) : null,
+        status: s.mealCount === 0 ? 'NO_RECORD' : status(nutrient, today, target),
+        averageStatus: s.mealCount === 0 ? 'NO_RECORD' : status(nutrient, today, target),
+      })),
+      advice: [],
     };
   };
 
@@ -394,6 +433,44 @@ export function createFakeServer() {
     if (method === 'GET' && path === '/profile') return state.profile ? json(200, profileView()) : json(204, null);
     if (method === 'GET' && path === '/summary') return json(200, summary(date));
     if (method === 'GET' && path === '/nutrition/limits') return json(200, limitGuide(date));
+    if (method === 'GET' && path === '/nutrition/macros') return json(200, macroGuide(date));
+
+    // ---- 논문 ----
+    const scrapped = (p: Paper) => state.scraps.some((s) => s.pmid === p.pmid);
+    if (method === 'GET' && path === '/papers') {
+      const page = Number(url.searchParams.get('page') ?? 0);
+      const total = state.papersTotal || state.papers.length;
+      return json(200, {
+        items: state.papers.map((p) => ({ ...p, scrapped: scrapped(p) })),
+        page,
+        size: 10,
+        totalElements: total,
+        totalPages: Math.max(1, Math.ceil(Math.min(total, 10000) / 10)),
+        searchedAs: /[가-힣]/.test(url.searchParams.get('q') ?? '') ? state.papersSearchedAs : null,
+      });
+    }
+    if (method === 'GET' && path === '/papers/scraps') return json(200, state.scraps);
+    const paperAbstract = path.match(/^\/papers\/(\d+)\/abstract$/);
+    if (method === 'GET' && paperAbstract) {
+      const pmid = paperAbstract[1] ?? '';
+      return json(200, { pmid, sections: state.abstracts[pmid] ?? [] });
+    }
+    const scrapPath = path.match(/^\/papers\/scraps\/(\d+)$/);
+    if (method === 'PUT' && scrapPath) {
+      const found = state.papers.find((p) => p.pmid === scrapPath[1]);
+      if (!found) return json(404, { code: 'NOT_FOUND', message: '논문을 찾을 수 없어요.', fieldErrors: {} });
+      const category = url.searchParams.get('category') as Paper['category'];
+      const saved: Paper = { ...found, scrapped: true, category, scrappedAt: '2026-12-09T00:00:00Z' };
+      if (!scrapped(found)) state.scraps = [saved, ...state.scraps];
+      return json(200, saved);
+    }
+    if (method === 'DELETE' && scrapPath) {
+      const before = state.scraps.length;
+      state.scraps = state.scraps.filter((s) => s.pmid !== scrapPath[1]);
+      return state.scraps.length < before
+        ? json(204, null)
+        : json(404, { code: 'NOT_FOUND', message: '스크랩한 논문을 찾을 수 없어요.', fieldErrors: {} });
+    }
     if (method === 'GET' && path === '/nutrition/meal-plan') {
       if (!state.profile) return json(409, { code: 'PROFILE_REQUIRED', message: '식단표를 만들려면 설정에서 프로필을 저장해 주세요.' });
       return json(200, planFixture((url.searchParams.get('goal') ?? 'MAINTAIN') as Goal, Number(url.searchParams.get('variant') ?? 0)));

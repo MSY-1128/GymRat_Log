@@ -13,6 +13,7 @@ import { WorkoutsPage } from './pages/WorkoutsPage';
 // 차트 라이브러리(Recharts)는 기록 화면에서만 필요하므로 분리 로딩한다.
 const HistoryPage = lazy(() => import('./pages/HistoryPage').then((m) => ({ default: m.HistoryPage })));
 const BodyPage = lazy(() => import('./pages/BodyPage').then((m) => ({ default: m.BodyPage })));
+const PapersPage = lazy(() => import('./pages/PapersPage').then((m) => ({ default: m.PapersPage })));
 const MotionGallery = import.meta.env.DEV
   ? lazy(() => import('./pages/MotionGallery').then((m) => ({ default: m.MotionGallery })))
   : null;
@@ -55,6 +56,14 @@ export function App() {
           element={
             <Suspense fallback={<Loading label="화면을 불러오는 중…" />}>
               <BodyPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="papers"
+          element={
+            <Suspense fallback={<Loading label="화면을 불러오는 중…" />}>
+              <PapersPage />
             </Suspense>
           }
         />

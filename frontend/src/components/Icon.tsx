@@ -17,6 +17,8 @@ const PATHS = {
   plus: 'M12 5v14M5 12h14',
   flame: 'M12 22c4 0 7-3 7-7 0-5-5-8-6-13-2 3-3 5-3 7-1-1-2-2-2-4-2 2-3 5-3 8 0 5 3 9 7 9z',
   bolt: 'M13 2 4 14h7l-1 8 9-12h-7z',
+  // 문서(논문)
+  paper: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5',
 } as const;
 
 export type IconName = keyof typeof PATHS;

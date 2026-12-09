@@ -15,11 +15,20 @@ import org.springframework.web.bind.annotation.RestController;
 public class NutritionController {
 
     private final LimitGuideService limitGuide;
+    private final MacroGuideService macroGuide;
     private final MealPlanService mealPlan;
 
-    public NutritionController(LimitGuideService limitGuide, MealPlanService mealPlan) {
+    public NutritionController(LimitGuideService limitGuide, MacroGuideService macroGuide, MealPlanService mealPlan) {
         this.limitGuide = limitGuide;
+        this.macroGuide = macroGuide;
         this.mealPlan = mealPlan;
+    }
+
+    /** 하루 탄수화물·단백질·지방 섭취와 목표·최근 7일 평균 비교, 채우거나 줄일 부분 안내. */
+    @GetMapping("/macros")
+    public MacroGuideResponse macros(@AuthenticationPrincipal AuthUser user,
+                                     @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return macroGuide.guide(user.id(), date);
     }
 
     /** 하루 당류·나트륨·포화지방 섭취와 상한·최근 7일 평균 비교, 줄일 부분 안내. */

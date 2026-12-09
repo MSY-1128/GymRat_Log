@@ -11,6 +11,7 @@ const NAV: { to: string; label: string; icon: IconName; tone: string }[] = [
   { to: '/workouts', label: '운동', icon: 'workouts', tone: 'teal' },
   { to: '/history', label: '기록', icon: 'history', tone: 'blue' },
   { to: '/body', label: '체성분', icon: 'body', tone: 'pink' },
+  { to: '/papers', label: '논문', icon: 'paper', tone: 'violet' },
   { to: '/settings', label: '설정', icon: 'settings', tone: 'mint' },
 ];
 

@@ -187,6 +187,67 @@ class NutritionIntegrationTest {
                 .andExpect(jsonPath("$.advice", hasSize(0)));
     }
 
+    @Test
+    void macroGuideComparesCarbsProteinFatWithTargets() throws Exception {
+        // 체중 70kg·제지방량 없음 → 단백질 70 × 1.6 = 112g, 지방 2,000 × 25% ÷ 9 = 56g,
+        // 탄수화물 (2,000 − 112×4 − 56×9) ÷ 4 = 262g
+        send(put("/api/v1/profile"), PROFILE.formatted(",\"dailyTargetKcal\":2000")).andExpect(status().isOk());
+        long rice = food("""
+                {"name":"현미밥","kcal":150,"carbsG":33,"proteinG":3,"fatG":0.5}
+                """);
+        long chicken = food("""
+                {"name":"닭가슴살","kcal":165,"carbsG":0,"proteinG":31,"fatG":3.6}
+                """);
+        long pork = food("""
+                {"name":"삼겹살","kcal":330,"carbsG":0,"proteinG":17,"fatG":28}
+                """);
+        meal(DAY, "LUNCH", rice, 300);     // 탄 99 · 단 9 · 지 1.5
+        meal(DAY, "LUNCH", chicken, 100);  // 단 31 · 지 3.6
+        meal(DAY, "DINNER", pork, 250);    // 단 42.5 · 지 70
+
+        mvc.perform(get("/api/v1/nutrition/macros").param("date", DAY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targetKcal").value(2000))
+                .andExpect(jsonPath("$.mealCount").value(3))
+                .andExpect(jsonPath("$.items", hasSize(3)))
+                .andExpect(jsonPath("$.items[0].nutrient").value("CARBS"))
+                .andExpect(jsonPath("$.items[0].today").value(99.0))
+                .andExpect(jsonPath("$.items[0].target").value(262))
+                .andExpect(jsonPath("$.items[0].status").value("LOW"))
+                .andExpect(jsonPath("$.items[1].nutrient").value("PROTEIN"))
+                .andExpect(jsonPath("$.items[1].today").value(82.5))
+                .andExpect(jsonPath("$.items[1].target").value(112))
+                .andExpect(jsonPath("$.items[1].percent").value(74))
+                .andExpect(jsonPath("$.items[1].status").value("LOW"))
+                .andExpect(jsonPath("$.items[2].nutrient").value("FAT"))
+                .andExpect(jsonPath("$.items[2].today").value(75.1))
+                .andExpect(jsonPath("$.items[2].target").value(56))
+                .andExpect(jsonPath("$.items[2].status").value("HIGH"))
+                // 열량 비중: 지방 75.1 × 9 ÷ (99×4 + 82.5×4 + 75.1×9) = 48%
+                .andExpect(jsonPath("$.items[2].kcalShare").value(48))
+                // 많음(WARN)이 먼저, 탄수화물 부족은 안내하지 않는다
+                .andExpect(jsonPath("$.advice", hasSize(2)))
+                .andExpect(jsonPath("$.advice[0].nutrient").value("FAT"))
+                .andExpect(jsonPath("$.advice[0].level").value("WARN"))
+                .andExpect(jsonPath("$.advice[0].message").value("오늘 지방이 목표(56g)보다 19.1g 많아요."))
+                .andExpect(jsonPath("$.advice[0].topFoods", hasSize(1)))
+                .andExpect(jsonPath("$.advice[0].topFoods[0].name").value("삼겹살"))
+                .andExpect(jsonPath("$.advice[1].nutrient").value("PROTEIN"))
+                .andExpect(jsonPath("$.advice[1].level").value("INFO"))
+                .andExpect(jsonPath("$.advice[1].topFoods", hasSize(0)));
+    }
+
+    @Test
+    void macroGuideWithoutProfileHasNoTargets() throws Exception {
+        mvc.perform(get("/api/v1/nutrition/macros").param("date", DAY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targetKcal").value(nullValue()))
+                .andExpect(jsonPath("$.items[1].status").value("NO_RECORD"))
+                .andExpect(jsonPath("$.items[1].target").value(nullValue()))
+                .andExpect(jsonPath("$.items[1].averageStatus").value("NO_RECORD"))
+                .andExpect(jsonPath("$.advice", hasSize(0)));
+    }
+
     /** 식단표 기본 식품(V8 seed와 같은 식약처 값). 테스트는 food를 비우므로 다시 넣는다. */
     private void seedPlanFoods() {
         List<Object[]> rows = List.of(

@@ -52,3 +52,9 @@ fitlog:
     base-url: https://openapi.foodsafetykorea.go.kr/api
     connect-timeout: 5s
     read-timeout: 10s
+  pubmed:
+    # PubMed(NCBI E-utilities) 논문 검색. 키 없이 동작(초당 3건). NCBI API 키를 넣으면 초당 10건(선택).
+    api-key: ${NCBI_API_KEY:}
+    base-url: https://eutils.ncbi.nlm.nih.gov/entrez/eutils
+    connect-timeout: 5s
+    read-timeout: 15s

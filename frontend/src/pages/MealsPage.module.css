@@ -15,3 +15,10 @@
   font-size: var(--fs-small);
   color: var(--text-muted);
 }
+
+/* 오른쪽 칸: 탄단지 카드 + 당류·나트륨·포화지방 카드 */
+.side {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+}

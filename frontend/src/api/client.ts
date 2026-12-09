@@ -14,6 +14,12 @@ import type {
   FoodSort,
   Goal,
   LimitGuide,
+  MacroGuide,
+  Paper,
+  PaperAbstract,
+  PaperCategory,
+  PaperPage,
+  PaperSearch,
   MealPlan,
   MealEntry,
   MealInput,
@@ -180,6 +186,18 @@ export const api = {
   getSummary: (date: string) => request<DailySummary>('/summary' + q({ date })),
   getStats: (from: string, to: string) => request<DailySummary[]>('/stats' + q({ from, to })),
   getLimitGuide: (date: string) => request<LimitGuide>('/nutrition/limits' + q({ date })),
+  getMacroGuide: (date: string) => request<MacroGuide>('/nutrition/macros' + q({ date })),
+
+  searchPapers: (s: PaperSearch) =>
+    request<PaperPage>(
+      '/papers' +
+        q({ category: s.category, q: s.q, page: s.page, sort: s.sort, evidence: s.evidence, freeFullText: String(s.freeFullText) }),
+    ),
+  getPaperAbstract: (pmid: string) => request<PaperAbstract>(`/papers/${encodeURIComponent(pmid)}/abstract`),
+  getPaperScraps: () => request<Paper[]>('/papers/scraps'),
+  scrapPaper: (pmid: string, category: PaperCategory | null) =>
+    request<Paper>(`/papers/scraps/${encodeURIComponent(pmid)}` + (category ? q({ category }) : ''), { method: 'PUT' }),
+  unscrapPaper: (pmid: string) => request<null>(`/papers/scraps/${encodeURIComponent(pmid)}`, { method: 'DELETE' }),
   getMealPlan: (goal: Goal, variant: number) =>
     request<MealPlan>('/nutrition/meal-plan' + q({ goal, variant })),
 

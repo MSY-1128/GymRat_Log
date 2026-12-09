@@ -633,3 +633,93 @@ export const BMR_METHODS: { value: BmrMethod; label: string; short: string }[] =
 ];
 
 export const bmrMethodLabel = (m: BmrMethod): string => BMR_METHODS.find((x) => x.value === m)?.short ?? m;
+
+export type MacroNutrient = 'CARBS' | 'PROTEIN' | 'FAT';
+/**
+ * NO_RECORD 기록 없음 · NO_TARGET 목표 없음(프로필·열량 목표 필요) · LOW 목표의 80% 미만 ·
+ * OK 80~110%(단백질은 목표 이상도 OK) · HIGH 110% 초과
+ */
+export type MacroStatus = 'NO_RECORD' | 'NO_TARGET' | 'LOW' | 'OK' | 'HIGH';
+
+export interface MacroItem {
+  nutrient: MacroNutrient;
+  label: string;
+  today: number;
+  /** 기록이 있는 날의 하루 평균 */
+  average: number | null;
+  target: number | null;
+  targetBasis: string;
+  percent: number | null;
+  /** 오늘 섭취 열량 중 비중(%) */
+  kcalShare: number | null;
+  status: MacroStatus;
+  averageStatus: MacroStatus;
+}
+
+export interface MacroAdvice {
+  nutrient: MacroNutrient;
+  /** WARN 목표보다 많음 · INFO 목표보다 적음 */
+  level: 'WARN' | 'INFO';
+  message: string;
+  topFoods: { name: string; mealType: MealType; amount: number }[];
+  tips: string[];
+}
+
+export interface MacroGuide {
+  date: string;
+  averageFrom: string;
+  averageDays: number;
+  mealCount: number;
+  targetKcal: number | null;
+  items: MacroItem[];
+  advice: MacroAdvice[];
+}
+
+export type PaperCategory = 'SPORTS' | 'MEDICINE' | 'NUTRITION';
+export type PaperSort = 'RECENT' | 'RELEVANCE';
+/** ALL 전체 · REVIEWS 리뷰·메타분석 · TRIALS 무작위 대조 시험 */
+export type PaperEvidence = 'ALL' | 'REVIEWS' | 'TRIALS';
+export type PaperTag = 'META_ANALYSIS' | 'SYSTEMATIC_REVIEW' | 'REVIEW' | 'RCT' | 'CLINICAL_TRIAL' | 'GUIDELINE';
+
+export interface Paper {
+  pmid: string;
+  title: string;
+  /** 앞 저자 최대 3명 */
+  authors: string[];
+  authorCount: number;
+  journal: string | null;
+  pubDate: string | null;
+  year: number | null;
+  doi: string | null;
+  tags: PaperTag[];
+  hasAbstract: boolean;
+  /** PubMed 논문 페이지 */
+  url: string;
+  scrapped: boolean;
+  category: PaperCategory | null;
+  scrappedAt: string | null;
+}
+
+export interface PaperPage {
+  items: Paper[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  /** 한국어 검색어를 영어로 바꿨다면 바꾼 검색어 */
+  searchedAs: string | null;
+}
+
+export interface PaperSearch {
+  category: PaperCategory;
+  q: string;
+  page: number;
+  sort: PaperSort;
+  evidence: PaperEvidence;
+  freeFullText: boolean;
+}
+
+export interface PaperAbstract {
+  pmid: string;
+  sections: { label: string | null; text: string }[];
+}

@@ -1,0 +1,52 @@
+/* 막대·범례 색은 영양소(데이터 계열) 색. 상태는 칩(아이콘 + 글자)으로 따로 보여 준다 */
+.carbs {
+  --macro: var(--series-1);
+}
+
+.protein {
+  --macro: var(--series-2);
+}
+
+.fat {
+  --macro: var(--series-3);
+}
+
+.fill.carbs,
+.fill.protein,
+.fill.fat {
+  background: var(--macro);
+}
+
+/* 목표 초과: 같은 색의 사선 패턴(색만으로 구분하지 않음) */
+.fill.high {
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--macro) 0 6px,
+    color-mix(in oklab, var(--macro) 60%, var(--surface)) 6px 12px
+  );
+}
+
+.key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 7px;
+  vertical-align: -1px;
+  background: var(--macro);
+}
+
+.share {
+  color: var(--text-faint);
+}
+
+.noTarget {
+  margin: -6px 0 14px;
+  font-size: 13.5px;
+  color: var(--warning-ink);
+}
+
+.noTarget a {
+  color: inherit;
+  font-weight: 650;
+}

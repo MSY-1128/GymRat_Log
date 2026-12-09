@@ -130,6 +130,41 @@ describe('당류·나트륨·포화지방', () => {
   });
 });
 
+describe('탄수화물·단백질·지방', () => {
+  it('compares today with the macro targets like the limit card', async () => {
+    const { state } = createFakeServer();
+    state.profile = PROFILE;
+    state.meals = [meal(1, 9, '라면', 120, 1920, 3.6), meal(2, 9, '배추김치', 100, 600, 1), meal(3, 2, '닭가슴살', 100, null, null)];
+    renderWithProviders(<App />, `/meals?date=${DAY}`);
+
+    // 탄 32g · 단 16g · 지 10.7g → 열량 288kcal 중 탄수화물 44%
+    const carbs = await screen.findByTestId('macro-CARBS');
+    expect(within(carbs).getByText('32g')).toBeInTheDocument();
+    expect(within(carbs).getByText(/열량의 44%/)).toBeInTheDocument();
+    const protein = screen.getByTestId('macro-PROTEIN');
+    expect(within(protein).getByText('부족')).toBeInTheDocument();
+    expect(within(protein).getByRole('meter', { name: '단백질 목표 대비 오늘 섭취' })).toHaveAttribute(
+      'aria-valuetext',
+      expect.stringMatching(/^16g, 목표 [\d,.]+g의 \d+%$/),
+    );
+    expect(within(screen.getByTestId('macro-FAT')).getByText('10.7g')).toBeInTheDocument();
+    expect(screen.queryByText(/프로필과 섭취 목표를 저장하면/)).not.toBeInTheDocument();
+  });
+
+  it('asks for a profile when there is no target', async () => {
+    const { state } = createFakeServer();
+    state.meals = [meal(1, 1, '현미밥', 200, 4, 0.4)];
+    renderWithProviders(<App />, `/meals?date=${DAY}`);
+
+    const carbs = await screen.findByTestId('macro-CARBS');
+    expect(within(carbs).getByText('목표 없음')).toBeInTheDocument();
+    expect(within(carbs).getByRole('meter')).toHaveAttribute('aria-valuetext', '20g, 목표 없음');
+    const card = screen.getByRole('region', { name: '탄수화물·단백질·지방' });
+    expect(within(card).getByRole('link', { name: '설정' })).toHaveAttribute('href', '/settings');
+  });
+
+});
+
 describe('식단표', () => {
   it('asks for a profile first', async () => {
     createFakeServer();

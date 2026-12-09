@@ -10,7 +10,7 @@
 - **서버 계산**: kcal·영양소·BMR 등 계산값은 서버가 구하고, 클라이언트가 보낸 계산값은 받지 않는다.
 - **snapshot**: 식단·운동 기록은 저장 시점의 음식 영양값, 운동 이름·MET, 프로필 체중을 함께 저장한다. 나중에 음식·운동·프로필이 바뀌어도 과거 기록의 kcal는 그대로다.
 - **오류 형식**: `{"code":"VALIDATION_ERROR","message":"입력값을 확인해 주세요.","fieldErrors":{"grams":"0보다 커야 합니다."}}`
-  - 400 `VALIDATION_ERROR`, 401 `UNAUTHORIZED`·`INVALID_CREDENTIALS`, 403 `FORBIDDEN`(CSRF), 404 `NOT_FOUND`, 405 `METHOD_NOT_ALLOWED`, 409 `PROFILE_REQUIRED`·`USERNAME_TAKEN`·`DUPLICATE_DATE`·`MFDS_SEARCH_EXPIRED`, 415 `UNSUPPORTED_MEDIA_TYPE`, 429 `TOO_MANY_ATTEMPTS`, 500 `INTERNAL_ERROR`, 503 `MFDS_*`·`FOODSAFETY_*`
+  - 400 `VALIDATION_ERROR`, 401 `UNAUTHORIZED`·`INVALID_CREDENTIALS`, 403 `FORBIDDEN`(CSRF), 404 `NOT_FOUND`, 405 `METHOD_NOT_ALLOWED`, 409 `PROFILE_REQUIRED`·`USERNAME_TAKEN`·`DUPLICATE_DATE`·`MFDS_SEARCH_EXPIRED`, 415 `UNSUPPORTED_MEDIA_TYPE`, 429 `TOO_MANY_ATTEMPTS`·`PUBMED_BUSY`, 500 `INTERNAL_ERROR`, 502 `PUBMED_UNAVAILABLE`, 503 `MFDS_*`·`FOODSAFETY_*`
   - 내부 예외·DB 정보는 응답에 넣지 않는다. CORS 전체 허용 금지.
 - 저장에 성공하면 화면은 관련 Query(목록·요약·차트)를 무효화해 다시 불러온다.
 
@@ -235,6 +235,7 @@
 | Method | Path | 결과 |
 |---|---|---|
 | GET | /nutrition/limits?date= | 그날 당류·나트륨·포화지방 섭취와 상한·최근 7일 평균 비교, 줄일 부분 안내 |
+| GET | /nutrition/macros?date= | 그날 탄수화물·단백질·지방 섭취와 목표·최근 7일 평균 비교, 조절할 부분 안내 |
 | GET | /nutrition/meal-plan?goal=&variant=0 | 목표별 하루 식단표. `goal`: `GAIN`·`MAINTAIN`·`LOSE`(비우면 프로필 목표), `variant`: 0~999(식품 조합 번호) |
 
 ### `/nutrition/limits`
@@ -250,6 +251,14 @@
 - 평균 기간: `averageFrom`부터 `date`까지 7일. 그중 식단 기록이 있는 날(`averageDays`)로 나눈다.
 - `advice[]`: 초과(`WARN`)·주의(`INFO`)인 영양소만. `message`, `topFoods`(그날 하루 양의 10% 이상을 준 기록, 최대 3개: `name`, `mealType`, `amount`), `tips`.
   - 그날 운동이 60분 이상이면 나트륨 팁에 땀 손실 안내(ACSM 2007)를 더한다.
+
+### `/nutrition/macros`
+
+- 목표(`items[].target`): 프로필의 탄단지 목표(`GET /profile`의 `macroTargets`, 설정 화면과 같은 계산). 프로필이 없거나 열량 목표가 없어 정할 수 없으면 `null`이고 `status`는 `NO_TARGET`. `targetKcal`은 목표 열량(없으면 `null`).
+- `items[]`: `nutrient`(`CARBS`·`PROTEIN`·`FAT`), `label`, `today`, `average`(기록한 날 평균, 없으면 `null`), `target`, `targetBasis`(목표를 정한 방법), `percent`(목표 대비 %, 목표 없으면 `null`), `kcalShare`(오늘 섭취 열량 중 비중 %, 탄·단 4 · 지 9kcal/g), `status`, `averageStatus`.
+  - `status`: `NO_RECORD`(기록 없음) · `NO_TARGET`(목표 없음) · `LOW`(목표의 80% 미만) · `OK`(80~110%) · `HIGH`(110% 초과). 단백질은 목표가 최소량이라 넘어도 `OK`.
+- 평균 기간: `/nutrition/limits`와 같다(`averageFrom`·`averageDays`).
+- `advice[]`: 탄수화물·지방 초과(`WARN`, `topFoods`: 그날 양의 10% 이상을 준 기록 최대 3개)와 단백질 부족(`INFO`, `topFoods`는 빈 목록). `message`, `tips`. `WARN`이 먼저 온다.
 
 ### `/nutrition/meal-plan`
 
@@ -283,3 +292,25 @@
   - 프로필이 없거나 유지 열량을 계산할 수 없으면 409 `PROFILE_REQUIRED`.
   - `goal` 값이 틀리면 400.
   - `variant`가 범위 밖이면 400 `fieldErrors.variant`.
+
+## 논문 `/papers`
+
+PubMed(미국 국립의학도서관, NCBI E-utilities)에서 분야별 논문을 찾고 사용자별로 스크랩한다. 논문 자체는 저장하지 않고 검색할 때마다 PubMed에서 가져온다(검색 결과 10분·서지 정보·초록 24시간 서버 메모리 캐시). 스크랩만 DB(`paper_scrap`, V13)에 서지 정보와 함께 저장한다.
+
+| Method | Path | 결과 |
+|---|---|---|
+| GET | /papers?category=SPORTS&q=&page=0&sort=RECENT&evidence=ALL&freeFullText=false | 분야별 논문 10편씩 |
+| GET | /papers/{pmid}/abstract | 초록(구획별) |
+| GET | /papers/scraps | 내가 스크랩한 논문(최근 스크랩 순) |
+| PUT | /papers/scraps/{pmid}?category= | 스크랩(이미 했으면 그대로 200) |
+| DELETE | /papers/scraps/{pmid} | 스크랩 취소 204, 없으면 404 |
+
+- `category`: `SPORTS`(운동·근력 훈련·체력·경기력) · `MEDICINE`(스포츠의학·비만·대사증후군·제2형 당뇨·심혈관 질환·근감소증·운동 부상) · `NUTRITION`(식단·보충제·단백질·열량 섭취·스포츠 영양). MeSH 주제어로 묶고, 초록이 있는 논문만.
+- `q`: 선택, 100자 이하. 자주 쓰는 한국어 낱말(근비대·간헐적 단식·크레아틴 등)은 영어로 바꿔 찾고 응답 `searchedAs`에 바꾼 검색어를 준다(바꾸지 않았으면 `null`).
+- `sort`: `RECENT`(최신순) · `RELEVANCE`(관련도순). `evidence`: `ALL` · `REVIEWS`(리뷰·체계적 문헌고찰·메타분석) · `TRIALS`(무작위 대조 시험). `freeFullText=true`: 무료 전문이 있는 논문만.
+- `page`: 0~999(PubMed가 앞 10,000편까지만 넘겨 볼 수 있다). 응답: `items`, `page`, `size`(10), `totalElements`(전체 편수), `totalPages`(최대 1,000), `searchedAs`.
+- 논문(`items[]`·스크랩): `pmid`, `title`, `authors`(앞 3명), `authorCount`, `journal`, `pubDate`, `year`, `doi`, `tags`(`META_ANALYSIS`·`SYSTEMATIC_REVIEW`·`REVIEW`·`RCT`·`CLINICAL_TRIAL`·`GUIDELINE`), `hasAbstract`, `url`(PubMed 페이지), `scrapped`, `category`, `scrappedAt`.
+- 초록: `{"pmid":"…","sections":[{"label":"RESULTS","text":"…"}]}`. 구획이 없는 초록은 `label`이 `null`. 다른 언어 초록은 뺀다.
+- 스크랩할 때 서지 정보는 클라이언트가 보낸 값이 아니라 PubMed에서 받아 저장한다. PMID는 숫자 1~12자리(아니면 400).
+- 오류: 502 `PUBMED_UNAVAILABLE`(PubMed 오류·응답 없음), 429 `PUBMED_BUSY`(PubMed 요청 수 제한).
+- 설정: 키 없이 동작한다(초당 3건으로 요청 간격을 지킨다). `.env`의 `NCBI_API_KEY`(선택)를 넣으면 초당 10건. 키가 URL에 실리므로 요청 URL은 로그에 남기지 않는다. NCBI에는 도구 이름(`tool=fitlog`)만 보내고 사용자 정보는 보내지 않는다.

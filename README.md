@@ -68,6 +68,7 @@ Copy-Item .env.example .env   # bash: cp .env.example .env
 | `SERVER_PORT` | 백엔드 포트 | 8080 |
 | `MFDS_SERVICE_KEY` | data.go.kr 식약처 식품영양성분DB **Decoding** 키(선택). 비우면 식약처 검색만 비활성 | — |
 | `FOODSAFETY_API_KEY` | 식품안전나라 오픈API 인증키(선택, 바코드 조회). 비우면 바코드 조회만 비활성 | — |
+| `NCBI_API_KEY` | NCBI(PubMed) API 키(선택, 논문 탭). 비워도 동작하고 넣으면 요청 한도가 초당 3건 → 10건 | — |
 
 **.env는 자동으로 로딩되지 않습니다.** DB는 Compose의 `env_file`로, 백엔드는 `scripts/run-backend.*`가 `.env`를 읽어 명시적으로 주입합니다.
 (직접 실행하려면 위 변수를 셸 환경변수로 설정한 뒤 `./mvnw spring-boot:run`)
