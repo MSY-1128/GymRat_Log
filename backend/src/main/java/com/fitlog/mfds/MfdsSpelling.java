@@ -35,15 +35,27 @@ final class MfdsSpelling {
             {"고로케", "크로켓"},
             {"함박스테이크", "햄버그스테이크"},
             {"샌드위찌", "샌드위치"},
+            // 식약처 음식 이름은 "달걀"·"후라이"(예: 달걀부침(달걀후라이), 달걀말이)
+            {"계란", "달걀"},
+            {"후라이", "프라이"},
+            {"프라이", "후라이"},
+            {"후렌치", "프렌치"},
+            {"까페", "카페"},
+            {"라떼", "라테"},
+            {"라테", "라떼"},
     };
 
     /** 다시 찾을 때 한 번에 시도하는 최대 개수(외부 API 호출 상한). */
-    static final int MAX_TRIES = 2;
+    static final int MAX_TRIES = 3;
 
     private MfdsSpelling() {
     }
 
-    /** 원래 검색어와 다른 후보 표기. 하나씩 바꾼 것, 모두 바꾼 것 순. 없으면 빈 목록. */
+    /**
+     * 원래 검색어로 결과가 없을 때 다시 찾아 볼 비슷한 검색어(최대 {@link #MAX_TRIES}개).
+     * 식약처 API는 이름의 일부만 맞아도 찾지만(포함 검색) 띄어쓰기·표기가 다르면 못 찾으므로 순서대로
+     * ① 표기 바꾸기(하나씩, 모두) ② 띄어쓰기 없애기 ③ 여러 낱말이면 긴 낱말부터 하나씩(2글자 이상).
+     */
     static List<String> alternatives(String keyword) {
         if (keyword == null || keyword.isBlank()) {
             return List.of();
@@ -57,7 +69,15 @@ final class MfdsSpelling {
             }
         }
         out.add(all);
+        String compact = keyword.replaceAll("\\s+", "");
+        out.add(compact);
+        String[] words = keyword.strip().split("\\s+");
+        if (words.length > 1) {
+            java.util.Arrays.stream(words).filter(w -> w.length() >= 2)
+                    .sorted(java.util.Comparator.comparingInt(String::length).reversed()).forEach(out::add);
+        }
         out.remove(keyword);
+        out.remove(keyword.strip());
         return new ArrayList<>(out).subList(0, Math.min(out.size(), MAX_TRIES));
     }
 }

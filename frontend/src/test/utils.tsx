@@ -205,7 +205,7 @@ export function createFakeServer() {
     externalDelayMs: 0,
     /** 특정 경로에 대해 다음 N번 강제로 실패시킨다. */
     failures: new Map<string, { count: number; status: number; body: unknown }>(),
-    calls: [] as { method: string; path: string; body: unknown; csrf?: string }[],
+    calls: [] as { method: string; path: string; body: unknown; csrf?: string; params?: Record<string, string> }[],
   };
 
   const summary = (date: string): DailySummary => {
@@ -386,7 +386,7 @@ export function createFakeServer() {
     const path = url.pathname.replace('/api/v1', '');
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     const csrf = (init?.headers as Record<string, string> | undefined)?.['X-XSRF-TOKEN'];
-    state.calls.push({ method, path, body, csrf });
+    state.calls.push({ method, path, body, csrf, params: Object.fromEntries(url.searchParams) });
 
     const fail = state.failures.get(`${method} ${path}`);
     if (fail && fail.count > 0) {
@@ -535,10 +535,14 @@ export function createFakeServer() {
       if (state.externalDelayMs > 0) await new Promise((r) => setTimeout(r, state.externalDelayMs));
       const q = url.searchParams.get('q') ?? '';
       const maker = url.searchParams.get('maker') ?? '';
+      const kind = url.searchParams.get('kind') ?? 'ALL';
+      // 서버처럼 일반 음식 = 품목대표, 브랜드·외식 = 상용제품
+      const inKind = (f: ExternalFood) =>
+        kind === 'ALL' || (kind === 'BRAND' ? f.dbClassName === '상용제품' : f.dbClassName !== '상용제품');
       // 내 음식에서 지운 식품은 가져오지 않은 것으로 보인다
       const find = (name: string) =>
         state.external
-          .filter((f) => f.name.includes(name) && (f.makerName ?? '').includes(maker))
+          .filter((f) => inKind(f) && f.name.includes(name) && (f.makerName ?? '').includes(maker))
           .map((f) =>
             f.importedFoodId != null && state.hiddenFoods.has(f.importedFoodId) ? { ...f, importedFoodId: null } : f,
           );

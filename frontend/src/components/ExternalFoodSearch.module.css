@@ -83,33 +83,38 @@
 .results {
   list-style: none;
   margin: 0;
-  padding: 2px;
+  padding: 0;
   display: grid;
-  gap: 6px;
-  max-height: 360px;
-  overflow-y: auto;
+  gap: 8px;
 }
 
 .item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 12px;
+  padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   font-size: 14px;
 }
 
+.item:hover {
+  border-color: var(--border-strong);
+}
+
 .main {
   min-width: 0;
+  flex: 1;
   display: grid;
-  gap: 2px;
+  gap: 4px;
 }
 
 .name {
-  font-weight: 600;
+  font-weight: 650;
+  font-size: 15px;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
@@ -135,21 +140,6 @@
   flex-shrink: 0;
 }
 
-@media (max-width: 520px) {
-  .actions {
-    flex-direction: row;
-  }
-  .actions button {
-    flex: 1;
-  }
-}
-
-@media (max-width: 520px) {
-  .item {
-    flex-direction: column;
-    align-items: stretch;
-  }
-}
 
 .pager {
   display: flex;
@@ -202,4 +192,168 @@
 .stale {
   opacity: 0.5;
   transition: opacity var(--dur-fast) var(--ease);
+}
+
+/* ---- 이름 검색 도구 줄: 범위(작은 칩) + 브랜드·바코드(글자 버튼). 결과가 화면 대부분을 쓰게 한 줄로 ---- */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.scopes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+}
+
+.scope {
+  position: relative;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.scope input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.scope:has(input:checked) {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgba(20, 32, 27, 0.12);
+}
+
+.scope:has(input:focus-visible) {
+  box-shadow: var(--focus);
+}
+
+.tools {
+  display: inline-flex;
+  gap: 14px;
+}
+
+.toolLink {
+  justify-self: start;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.toolLink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.brandRow {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.notes {
+  display: grid;
+  gap: 4px;
+}
+
+.autoNote {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--primary-soft);
+  color: var(--accent-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.summary {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.summary strong {
+  color: var(--text);
+}
+
+/* 열량(크게) + 탄단지(영양소 색 점) */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.kcal {
+  color: var(--text);
+}
+
+.kcal strong {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.per {
+  margin-left: 2px;
+  font-size: 12.5px;
+  color: var(--text-faint);
+}
+
+.macro {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.dotCarbs,
+.dotProtein,
+.dotFat {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.dotCarbs {
+  background: var(--series-1);
+}
+
+.dotProtein {
+  background: var(--series-2);
+}
+
+.dotFat {
+  background: var(--series-3);
+}
+
+@media (max-width: 520px) {
+  .item {
+    align-items: flex-start;
+    padding: 12px;
+  }
+  .actions button {
+    min-width: 64px;
+  }
 }

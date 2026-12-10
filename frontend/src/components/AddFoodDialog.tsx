@@ -208,8 +208,11 @@ function DialogBody({
   const focusAmount = () => setFocusAmountTick((t) => t + 1);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState('');
-  /** 위쪽 검색칸에서 식약처 DB 탭으로 넘기는 검색(nonce가 바뀔 때마다 검색) */
-  const [mfdsQuery, setMfdsQuery] = useState({ text: '', nonce: 0 });
+  /** 식약처 DB 검색어: 입력을 멈추면(외부 API라 조금 더 기다림) 또는 Enter·검색 버튼이면 바로 */
+  const mfdsDebounced = useDebounced(text.trim(), 600);
+  const mfdsQ = instant === text.trim() ? instant : mfdsDebounced;
+  /** 내 음식에서 못 찾아 식약처 DB 탭으로 자동으로 넘긴 검색어(같은 검색어로 되돌아와도 다시 넘기지 않음) */
+  const [autoFrom, setAutoFrom] = useState<string | null>(null);
   /** 양을 식당 1인분 대략값으로 채웠는지 */
   const [portionNote, setPortionNote] = useState(false);
   const [custom, setCustom] = useState(false);
@@ -235,6 +238,16 @@ function DialogBody({
     amountRef.current?.focus();
     amountRef.current?.select();
   }, [focusAmountTick]);
+
+  // 내 음식(전체)에 결과가 없으면 검색 버튼 없이 바로 식약처 DB에서 찾는다
+  useEffect(() => {
+    if (tab !== 'all' || q === '' || autoFrom === q) return;
+    if (list.isSuccess && !list.isPlaceholderData && !list.isFetching && list.data.totalElements === 0) {
+      setAutoFrom(q);
+      setInstant(q);
+      setTab('mfds');
+    }
+  }, [tab, q, autoFrom, list.isSuccess, list.isPlaceholderData, list.isFetching, list.data]);
 
   // 최근 기록이 하나도 없으면 전체 탭으로 시작
   useEffect(() => {
@@ -387,11 +400,8 @@ function DialogBody({
    */
   const runSearch = () => {
     const value = searchRef.current?.value.trim() ?? '';
-    if (tab === 'mfds') {
-      if (value !== '') setMfdsQuery((m) => ({ text: value, nonce: m.nonce + 1 }));
-      return;
-    }
     setInstant(value);
+    if (tab === 'mfds') return;
     setPage(0);
     if (tab === 'recent' && value !== '' && !(recent.data ?? []).some((x) => x.food.name.includes(value))) {
       changeTab('all');
@@ -426,7 +436,7 @@ function DialogBody({
             data-autofocus
             type="search"
             className={ui.input}
-            placeholder={tab === 'mfds' ? '식약처 DB에서 찾을 음식' : '예: 현미밥 · Tab으로 첫 결과 고르기'}
+            placeholder={tab === 'mfds' ? '식약처 DB에서 찾을 음식 (입력하면 바로 찾아요)' : '예: 현미밥 · Tab으로 첫 결과 고르기'}
             value={text}
             maxLength={MAX_QUERY}
             enterKeyHint="search"
@@ -503,8 +513,9 @@ function DialogBody({
       <div className={styles.results} role="tabpanel" aria-label={TABS.find((t) => t.value === tab)?.label}>
         {tab === 'mfds' ? (
           <ExternalFoodSearch
-            // 검색어는 위쪽 검색칸 하나만 쓴다(Enter·검색 버튼이면 nonce가 바뀌어 바로 찾음)
-            query={{ text, nonce: mfdsQuery.nonce }}
+            // 검색어는 위쪽 검색칸 하나만 쓴다(입력을 멈추거나 Enter·검색 버튼이면 바로 찾음)
+            q={mfdsQ}
+            autoFrom={autoFrom}
             onImported={(f, restaurantGrams) => {
               choose(f, undefined, restaurantGrams);
               focusAmount();
@@ -524,7 +535,7 @@ function DialogBody({
               : tab === 'recent'
                 ? '최근에 기록한 음식이 없어요.'
                 : q
-                  ? `'${q}' 검색 결과가 없어요. 식약처 DB 탭에서 찾거나 직접 등록할 수 있어요.`
+                  ? `'${q}'이(가) 내 음식에 없어요. 식약처 DB 탭에서 찾거나 직접 등록할 수 있어요.`
                   : '등록된 음식이 없어요.'}
           </Empty>
         ) : (

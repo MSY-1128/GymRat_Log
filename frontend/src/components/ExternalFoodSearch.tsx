@@ -5,6 +5,7 @@ import type { BarcodeLookup, ExternalFood, Food, MfdsKind } from '../api/types';
 import { submitOnEnter } from '../lib/enterKey';
 import { formatAmount, formatGram, formatKcal } from '../lib/format';
 import { groupByName, restaurantPortion, type MenuGroup } from '../lib/mfdsMenu';
+import { useDebounced } from '../lib/useDebounced';
 import ui from '../styles/ui.module.css';
 import { Empty, ErrorState, errorMessage, Loading } from './QueryState';
 import styles from './ExternalFoodSearch.module.css';
@@ -15,17 +16,19 @@ interface Props {
   /** 가져온 음식을 지웠을 때(선택돼 있었다면 풀기 위해) */
   onRemoved?: (foodId: number) => void;
   /**
-   * 바깥 검색칸(음식 추가 창 위쪽)에서 넘겨받은 검색어. text는 처음 칸에 채워 두고,
-   * nonce가 바뀔 때마다(바깥에서 Enter·검색 버튼) 그 검색어로 바로 찾는다.
+   * 찾을 검색어. 음식 추가 창 위쪽 '음식 검색' 칸 하나만 쓰고, 입력을 멈추거나 Enter·검색 버튼을 누르면
+   * 창이 이 값을 바꿔 바로 찾는다(검색 버튼을 따로 누르지 않아도 됨).
    */
-  query?: { text: string; nonce: number };
+  q: string;
+  /** 내 음식에서 못 찾아 자동으로 넘어왔으면 그 검색어(안내 문구용) */
+  autoFrom?: string | null;
 }
 
 type Mode = 'name' | 'barcode';
 
 const KINDS: { value: MfdsKind; label: string }[] = [
-  { value: 'GENERIC', label: '일반 식품·음식' },
-  { value: 'BRAND', label: '브랜드·외식 메뉴' },
+  { value: 'GENERIC', label: '일반 음식' },
+  { value: 'BRAND', label: '브랜드·외식' },
   { value: 'ALL', label: '전체' },
 ];
 
@@ -41,18 +44,16 @@ const MATCH_NOTE: Record<BarcodeLookup['match'], string> = {
 };
 
 /** 식약처 식품영양성분DB(이름·브랜드) 또는 바코드(식품안전나라)로 찾아 내 음식으로 가져와 바로 선택. */
-export function ExternalFoodSearch({ onImported, onRemoved, query }: Props) {
+export function ExternalFoodSearch({ onImported, onRemoved, q, autoFrom = null }: Props) {
   const [mode, setMode] = useState<Mode>('name');
-  // 바깥에서 검색하면 이름 검색으로
-  const nonce = query?.nonce ?? 0;
+  // 위쪽 칸에서 새로 찾으면 이름 검색으로
   useEffect(() => {
-    if (nonce > 0) setMode('name');
-  }, [nonce]);
+    if (q !== '') setMode('name');
+  }, [q]);
   const [status, setStatus] = useState('');
   const [importError, setImportError] = useState('');
   const importFood = useImportFood();
   const deleteFood = useDeleteFood();
-  const id = useId();
 
   /** 가져온 음식을 내 음식에서 지운다. 결과는 다시 '가져와서 선택'으로 돌아가 언제든 다시 고를 수 있다. */
   const remove = (item: ExternalFood) => {
@@ -94,36 +95,30 @@ export function ExternalFoodSearch({ onImported, onRemoved, query }: Props) {
     setStatus('');
     setImportError('');
   };
+  const switchMode = (m: Mode) => {
+    setMode(m);
+    reset();
+  };
 
   return (
     <div className={styles.wrap}>
-      <div className={styles.modes} role="radiogroup" aria-label="찾는 방법">
-        {(
-          [
-            ['name', '이름·브랜드'],
-            ['barcode', '바코드'],
-          ] as const
-        ).map(([value, label]) => (
-          <label key={value} className={styles.mode}>
-            <input
-              type="radio"
-              name={id + '-mode'}
-              value={value}
-              checked={mode === value}
-              onChange={() => {
-                setMode(value);
-                reset();
-              }}
-            />
-            {label}
-          </label>
-        ))}
-      </div>
-
       {mode === 'name' ? (
-        <NameSearch onPick={pick} onRemove={remove} onSubmit={reset} busy={busy} query={query} />
+        <NameSearch
+          q={q}
+          autoFrom={autoFrom}
+          onPick={pick}
+          onRemove={remove}
+          onSubmit={reset}
+          busy={busy}
+          onBarcode={() => switchMode('barcode')}
+        />
       ) : (
-        <BarcodeSearch onPick={pick} onRemove={remove} onSubmit={reset} busy={busy} />
+        <>
+          <button type="button" className={styles.toolLink} onClick={() => switchMode('name')}>
+            ← 이름으로 찾기
+          </button>
+          <BarcodeSearch onPick={pick} onRemove={remove} onSubmit={reset} busy={busy} />
+        </>
       )}
 
       {importError && (
@@ -147,149 +142,187 @@ interface SearchProps {
   onRemove: (item: ExternalFood) => void;
   onSubmit: () => void;
   busy: boolean;
-  query?: Props['query'];
 }
 
-function NameSearch({ onPick, onRemove, onSubmit, busy, query }: SearchProps) {
-  // 검색어는 음식 추가 창 위쪽 '음식 검색' 칸 하나만 쓴다(탭 안에 칸을 또 두지 않는다)
-  const text = query?.text ?? '';
-  const [maker, setMaker] = useState('');
+function NameSearch({
+  q,
+  autoFrom,
+  onPick,
+  onRemove,
+  onSubmit,
+  busy,
+  onBarcode,
+}: SearchProps & { q: string; autoFrom: string | null; onBarcode: () => void }) {
   const [kind, setKind] = useState<MfdsKind>('GENERIC');
-  const [search, setSearch] = useState({ q: '', maker: '', kind: 'GENERIC' as MfdsKind, page: 0 });
-  const result = useExternalFoods(search.q, search.page, search.kind, search.maker);
+  const [brandOpen, setBrandOpen] = useState(false);
+  const [makerText, setMakerText] = useState('');
+  /** Enter로 바로 적용한 브랜드(입력을 멈추면 잠시 뒤 자동 적용) */
+  const [makerNow, setMakerNow] = useState<string | null>(null);
+  const makerDebounced = useDebounced(makerText.trim(), 600);
+  const maker = brandOpen ? (makerNow === makerText.trim() ? makerNow : makerDebounced) : '';
+  // 일반 음식(품목대표)에는 업체명이 없으므로 브랜드를 넣으면 브랜드·외식 범위로 찾는다
+  const chosenKind: MfdsKind = maker && kind === 'GENERIC' ? 'BRAND' : kind;
+  const searchKey = `${q}|${maker}|${chosenKind}`;
+  // 일반 음식에서 하나도 없으면 브랜드 상품까지(전체) 넓혀 자동으로 다시 찾는다
+  const [widenedFor, setWidenedFor] = useState('');
+  const widened = widenedFor === searchKey;
+  const searchKind: MfdsKind = widened ? 'ALL' : chosenKind;
+  // 검색어·브랜드·범위가 바뀌면 첫 페이지부터
+  const [pageOf, setPageOf] = useState({ key: '', page: 0 });
+  const page = pageOf.key === searchKey ? pageOf.page : 0;
+  const setPage = (p: number) => setPageOf({ key: searchKey, page: p });
+
+  // 첫 페이지를 비슷한 검색어로 찾았으면 다음 페이지도 그 검색어로(서버는 첫 페이지에서만 바꿔 찾는다)
+  const [altOf, setAltOf] = useState<{ key: string; as: string | null }>({ key: '', as: null });
+  const queryQ = page > 0 && altOf.key === searchKey && altOf.as ? altOf.as : q;
+  const result = useExternalFoods(queryQ, page, searchKind, maker);
   const id = useId();
-  const active = search.q !== '' || search.maker !== '';
+  const active = q !== '' || maker !== '';
 
-  // 바깥 검색칸에서 Enter·검색 버튼: 그 검색어로 바로 찾는다(브랜드·범위는 지금 고른 값 그대로)
-  const outerNonce = query?.nonce ?? 0;
-  const outerText = query?.text ?? '';
   useEffect(() => {
-    if (outerNonce === 0) return;
-    const q = outerText.trim();
-    if (q === '') return;
-    onSubmit();
-    const m = maker.trim();
-    const k = m && kind === 'GENERIC' ? 'BRAND' : kind;
-    setKind(k);
-    setSearch({ q, maker: m, kind: k, page: 0 });
-    // 검색어·범위가 바뀔 때가 아니라 바깥에서 검색할 때(nonce)만 실행한다
+    if (active) onSubmit();
+    // 새로 찾을 때마다 이전 상태 문구를 지운다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [outerNonce]);
+  }, [searchKey]);
 
-  const submit = (e: FormEvent) => {
+  const settled = result.isSuccess && !result.isPlaceholderData;
+  useEffect(() => {
+    if (page === 0 && settled) setAltOf({ key: searchKey, as: result.data.searchedAs ?? null });
+  }, [page, settled, result.data, searchKey]);
+  useEffect(() => {
+    if (!widened && chosenKind === 'GENERIC' && page === 0 && settled && result.data.totalElements === 0 && q !== '') {
+      setWidenedFor(searchKey);
+    }
+  }, [widened, chosenKind, page, settled, result.data, q, searchKey]);
+
+  const applyMaker = (e: FormEvent) => {
     e.preventDefault();
-    // Enter로도 제출되므로 빈 검색은 무시한다(검색 버튼은 이때 비활성)
-    if (text.trim() === '' && maker.trim() === '') return;
-    onSubmit();
-    const m = maker.trim();
-    // 일반 식품(품목대표)에는 업체명이 없으므로 브랜드를 넣으면 브랜드·외식 범위로 찾는다
-    const k = m && kind === 'GENERIC' ? 'BRAND' : kind;
-    setKind(k);
-    setSearch({ q: text.trim(), maker: m, kind: k, page: 0 });
+    setMakerNow(makerText.trim());
   };
 
   const data = result.data;
   const totalPages = data ? Math.max(1, Math.ceil(data.totalElements / data.size)) : 1;
-  const label = [search.q && `'${search.q}'`, search.maker && `브랜드 '${search.maker}'`].filter(Boolean).join(' · ');
+  const label = [q && `'${q}'`, maker && `브랜드 '${maker}'`].filter(Boolean).join(' · ');
+  const scopeLabel = KINDS.find((k) => k.value === searchKind)?.label ?? '';
 
   return (
     <>
-      <form className={ui.form} onSubmit={submit} role="search" aria-label="식약처 식품영양성분DB 검색">
-        <p className={ui.hint}>
-          위쪽 &lsquo;음식 검색&rsquo; 칸에 입력하고 Enter나 검색을 누르면 식약처 DB에서 찾아요. 브랜드만으로도 찾을 수 있어요.
-        </p>
-        <div className={styles.searchRow}>
-          <div className={ui.field}>
-            <label htmlFor={id + '-maker'}>브랜드 (선택)</label>
-            <input
-              id={id + '-maker'}
-              type="search"
-              className={ui.input}
-              placeholder="예: 맥도날드, 농심"
-              value={maker}
-              maxLength={MAX_MAKER}
-              onChange={(e) => setMaker(e.target.value)}
-              onKeyDown={submitOnEnter}
-              enterKeyHint="search"
-            />
-          </div>
-          {/* 브랜드를 넣었을 때의 검색(위쪽 검색어가 있으면 함께 쓴다) */}
-          <button type="submit" className={ui.secondary} disabled={maker.trim() === ''}>
-            브랜드로 검색
+      <div className={styles.toolbar} role="search" aria-label="식약처 식품영양성분DB 검색">
+        <div className={styles.scopes} role="radiogroup" aria-label="검색 범위">
+          {KINDS.map((k) => (
+            <label key={k.value} className={styles.scope}>
+              <input
+                type="radio"
+                name={id + '-kind'}
+                value={k.value}
+                checked={chosenKind === k.value}
+                onChange={() => setKind(k.value)}
+              />
+              {k.label}
+            </label>
+          ))}
+        </div>
+        <div className={styles.tools}>
+          <button
+            type="button"
+            className={styles.toolLink}
+            aria-expanded={brandOpen}
+            aria-controls={id + '-brand'}
+            onClick={() => setBrandOpen((v) => !v)}
+          >
+            {brandOpen ? '브랜드 닫기' : '+ 브랜드'}
+          </button>
+          <button type="button" className={styles.toolLink} onClick={onBarcode}>
+            바코드
           </button>
         </div>
-        <fieldset className={ui.fieldset}>
-          <legend>검색 범위</legend>
-          <div className={ui.choices}>
-            {KINDS.map((k) => (
-              <label key={k.value} className={ui.choice}>
-                <input
-                  type="radio"
-                  name={id + '-kind'}
-                  value={k.value}
-                  checked={kind === k.value}
-                  onChange={() => {
-                    setKind(k.value);
-                    if (active) setSearch({ ...search, kind: k.value, page: 0 });
-                  }}
-                />
-                {k.label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      </form>
+      </div>
+      {brandOpen && (
+        <form id={id + '-brand'} className={styles.brandRow} onSubmit={applyMaker}>
+          <label htmlFor={id + '-maker'}>브랜드</label>
+          <input
+            id={id + '-maker'}
+            type="search"
+            className={ui.input}
+            placeholder="예: 맥도날드, 농심 (입력하면 바로 찾아요)"
+            value={makerText}
+            maxLength={MAX_MAKER}
+            onChange={(e) => setMakerText(e.target.value)}
+            onKeyDown={submitOnEnter}
+            enterKeyHint="search"
+            // eslint-disable-next-line jsx-a11y/no-autofocus
+            autoFocus
+          />
+        </form>
+      )}
 
-      {/* 새 검색(첫 페이지)은 이전 결과를 남기지 않고 불러오는 중으로 보여 준다. 이전 결과에 새 검색어 안내가 붙지 않게 */}
-      {!active ? null : result.isPending || (result.isPlaceholderData && search.page === 0) ? (
+      {/* 새 검색(첫 페이지)은 이전 결과를 남기지 않고 불러오는 중으로 보여 준다 */}
+      {!active ? (
+        <Empty>위쪽 칸에 음식 이름을 입력하면 식약처 DB에서 바로 찾아요. 브랜드만으로도 찾을 수 있어요.</Empty>
+      ) : result.isPending || (result.isPlaceholderData && page === 0) ? (
         <Loading label="식약처 DB에서 찾는 중…" />
       ) : result.isError ? (
         <ErrorState error={result.error} onRetry={() => result.refetch()} />
       ) : result.data.items.length === 0 ? (
         <Empty>
           {`${label} 검색 결과가 없어요.`}
-          {search.kind !== 'ALL' && ' 검색 범위를 바꿔 보세요.'}
+          {searchKind !== 'ALL' && ' 검색 범위를 바꿔 보세요.'}
+          {searchKind === 'ALL' && ' 띄어쓰기를 바꾸거나 더 짧은 이름으로 찾아보세요.'}
         </Empty>
       ) : (
         <>
-          {result.data.searchedAs && !result.isPlaceholderData && (
-            <p className={styles.matchNote} data-testid="searched-as">
-              {`'${search.q}' 결과가 없어 '${result.data.searchedAs}'(으)로 찾았어요.`}
-            </p>
+          {(autoFrom || widened || (result.data.searchedAs && !result.isPlaceholderData)) && (
+            <div className={styles.notes}>
+              {autoFrom && autoFrom === q && (
+                <p className={styles.autoNote} data-testid="auto-mfds">
+                  {`내 음식에 '${autoFrom}'이(가) 없어 식약처 DB에서 바로 찾았어요.`}
+                </p>
+              )}
+              {widened && (
+                <p className={styles.matchNote} data-testid="widened">
+                  일반 음식에 없어 브랜드 상품까지 넓혀 찾았어요.
+                </p>
+              )}
+              {result.data.searchedAs && !result.isPlaceholderData && (
+                <p className={styles.matchNote} data-testid="searched-as">
+                  {`'${q}' 결과가 없어 비슷한 '${result.data.searchedAs}'(으)로 찾았어요.`}
+                </p>
+              )}
+            </div>
           )}
-          <p className={ui.hint} aria-live="polite">
-            {`전체 ${result.data.totalElements.toLocaleString('ko-KR')}건`}
-            {search.q && ' · 이름이 가까운 순으로 정렬(페이지 안에서)'}
+          <p className={styles.summary} aria-live="polite">
+            <strong>{`${result.data.totalElements.toLocaleString('ko-KR')}건`}</strong>
+            {` · ${scopeLabel}`}
+            {q && ' · 이름이 가까운 순'}
             {result.data.excluded > 0 && ` · 영양 정보가 부족한 ${result.data.excluded}건 제외`}
           </p>
           <div className={result.isPlaceholderData ? styles.stale : undefined} aria-busy={result.isFetching || undefined}>
-          <ResultList
-            label="식약처 DB 검색 결과"
-            items={result.data.items}
-            busy={busy}
-            onRemove={onRemove}
-            onPick={(f) => onPick(f, () => result.refetch())}
-          />
+            <ResultList
+              label="식약처 DB 검색 결과"
+              items={result.data.items}
+              busy={busy}
+              onRemove={onRemove}
+              onPick={(f) => onPick(f, () => result.refetch())}
+            />
           </div>
           {totalPages > 1 && (
             <div className={styles.pager}>
               <button
                 type="button"
                 className={`${ui.secondary} ${ui.small}`}
-                onClick={() => setSearch((s) => ({ ...s, page: Math.max(0, s.page - 1) }))}
-                disabled={search.page === 0 || result.isFetching}
+                onClick={() => setPage(Math.max(0, page - 1))}
+                disabled={page === 0 || result.isFetching}
               >
                 이전
               </button>
               <span className={ui.muted}>
-                {search.page + 1} / {totalPages.toLocaleString('ko-KR')}
+                {page + 1} / {totalPages.toLocaleString('ko-KR')}
               </span>
               <button
                 type="button"
                 className={`${ui.secondary} ${ui.small}`}
-                // 바꿔 찾은 표기가 있으면 다음 페이지도 그 표기로
-                onClick={() => setSearch((s) => ({ ...s, q: result.data.searchedAs ?? s.q, page: s.page + 1 }))}
-                disabled={search.page + 1 >= totalPages || result.isFetching}
+                onClick={() => setPage(page + 1)}
+                disabled={page + 1 >= totalPages || result.isFetching}
               >
                 다음
               </button>
@@ -486,15 +519,29 @@ function FoodRow({
           {f.restaurant ? (
             <span className={`${ui.badge} ${styles.dine}`}>외식</span>
           ) : (
-            f.dbClassName && <span className={ui.badge}>{f.dbClassName}</span>
+            f.dbClassName && <span className={ui.badge}>{f.dbClassName === '품목대표' ? '일반' : f.dbClassName === '상용제품' ? '브랜드' : f.dbClassName}</span>
           )}
         </div>
-        <div className={styles.meta}>
-          {f.category && `${f.category} · `}
-          100g당 {formatKcal(f.kcal)} kcal · 탄 {formatGram(f.carbsG)} · 단 {formatGram(f.proteinG)} · 지{' '}
-          {formatGram(f.fatG)}g
-          {f.servingGrams != null && ` · 1인분 ${formatAmount(f.servingGrams)}g`}
+        {/* 열량을 크게, 탄단지는 영양소 색 점과 함께 */}
+        <div className={`${styles.facts} num`}>
+          <span className={styles.kcal}>
+            <strong>{formatKcal(f.kcal)}</strong> kcal<span className={styles.per}>/100g</span>
+          </span>
+          <span className={styles.macro}>
+            <i className={styles.dotCarbs} aria-hidden="true" />탄 {formatGram(f.carbsG)}g
+          </span>
+          <span className={styles.macro}>
+            <i className={styles.dotProtein} aria-hidden="true" />단 {formatGram(f.proteinG)}g
+          </span>
+          <span className={styles.macro}>
+            <i className={styles.dotFat} aria-hidden="true" />지 {formatGram(f.fatG)}g
+          </span>
         </div>
+        {(f.category || f.servingGrams != null) && (
+          <div className={styles.meta}>
+            {[f.category, f.servingGrams != null && `1인분 ${formatAmount(f.servingGrams)}g`].filter(Boolean).join(' · ')}
+          </div>
+        )}
         {representative > 0 && (
           <div className={styles.note}>같은 이름 {representative}건 중 100g 열량이 가운데인 값이에요.</div>
         )}
@@ -519,7 +566,7 @@ function FoodRow({
           disabled={busy}
           aria-label={`${f.name} ${f.importedFoodId != null ? '선택' : '가져와서 선택'}`}
         >
-          {f.importedFoodId != null ? '선택' : '가져와서 선택'}
+          선택
         </button>
         {f.importedFoodId != null && (
           <button

@@ -69,7 +69,7 @@
 | PUT | /foods/{id}/piece | `grams`(0 초과 2000 이하, 소수 첫째 자리). 이 사용자의 1개 무게로 저장한다. 결과는 음식(`pieceCustom: true`) |
 | DELETE | /foods/{id}/piece | 내가 정한 1개 무게를 지우고 기본값으로 되돌린다. 결과는 음식 |
 | POST | /foods | `name`, `kcal`, `carbsG`, `proteinG`, `fatG`(100g 기준), `servingGrams`(nullable), 선택 `sugarsG`(0~100), `sodiumMg`(0~40000), `saturatedFatG`(0~100) |
-| GET | /foods/external?q=&page=0&kind=GENERIC&maker= | 식약처 식품영양성분DB 검색. `kind`: `ALL`·`GENERIC`(일반 음식)·`BRAND`(외식·브랜드 메뉴), `maker`: 브랜드명. 결과 `{items, page, size, totalElements, excluded, searchedAs}`. 첫 페이지 결과가 0건이면 흔한 표기를 DB 표기로 바꿔(돈까스→돈가스, 찌게→찌개, 짜장↔자장 등, 최대 2번) 다시 찾고, 바꾼 표기를 `searchedAs`에 담는다(바꾸지 않았으면 null) |
+| GET | /foods/external?q=&page=0&kind=GENERIC&maker= | 식약처 식품영양성분DB 검색. `kind`: `ALL`·`GENERIC`(일반 음식)·`BRAND`(외식·브랜드 메뉴), `maker`: 브랜드명. 결과 `{items, page, size, totalElements, excluded, searchedAs}`. 식약처 API는 이름의 일부만 맞아도 찾지만(부분 일치) 띄어쓰기·표기가 다르면 못 찾으므로, 첫 페이지 결과가 0건이면 비슷한 검색어로 최대 3번 다시 찾는다: 흔한 표기를 DB 표기로(돈까스→돈가스, 찌게→찌개, 계란→달걀, 후라이↔프라이, 라떼↔라테 등) → 띄어쓰기를 뺀 검색어 → 여러 낱말이면 2글자 이상 낱말을 긴 것부터. 찾은 검색어를 `searchedAs`에 담는다, 바꾼 표기를 `searchedAs`에 담는다(바꾸지 않았으면 null) |
 | GET | /foods/barcode/{code} | 식품안전나라 바코드 조회. `{barcode, product, match, items}` |
 | POST | /foods/import | `externalCode`. 검색·조회 결과의 식품을 내 음식으로 가져온다. 지웠던 식품이면 목록에 되살린다 |
 | DELETE | /foods/{id} | 204. 내 음식 목록에서 지운다. 지난 식단 기록은 그대로 남는다 |
