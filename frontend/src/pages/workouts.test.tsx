@@ -61,6 +61,9 @@ describe('운동 기록', () => {
     expect(
       within(form).getByRole('img', { name: '벤치프레스 근육 그림. 주 근육: 대흉근, 보조 근육: 전면 삼각근, 삼두근' }),
     ).toBeInTheDocument();
+    // 두 그림은 종목 목록 위에 한 줄로 나란히 놓인다
+    const visuals = within(form).getByTestId('exercise-visuals');
+    expect(within(visuals).getAllByRole('img', { name: /^벤치프레스 (동작|근육) 그림/ })).toHaveLength(2);
     expect(within(form).getByRole('button', { name: '벤치프레스 동작 멈추기' })).toBeInTheDocument();
 
     // 도구로 거르면 그 도구의 종목만 남고 첫 종목이 선택된다

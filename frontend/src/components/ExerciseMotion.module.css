@@ -1,5 +1,7 @@
 .wrap {
   position: relative;
+  display: grid;
+  align-content: center;
   border-radius: var(--radius-sm);
   background: var(--motion-bg);
   border: 1px solid var(--border);

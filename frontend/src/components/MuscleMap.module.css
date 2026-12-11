@@ -77,7 +77,7 @@
 
 .legend > div {
   display: grid;
-  grid-template-columns: 74px minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 6px;
   align-items: baseline;
 }

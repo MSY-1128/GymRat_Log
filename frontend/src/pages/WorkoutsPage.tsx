@@ -352,15 +352,23 @@ function WorkoutFormInner({ date, editing, weightKg, onDone, onCancel, exercises
         </div>
       </fieldset>
 
-      {shown?.motion && (
-        <ExerciseMotion
-          key={shown.id}
-          name={shown.name}
-          motion={shown.motion}
-          equipment={shown.equipment}
-          primary={shown.primaryMuscles}
-          secondary={shown.secondaryMuscles}
-        />
+      {(shown?.motion || (isGym && gymExercise)) && (
+        // 운동 동작과 타깃 근육 그림을 나란히 둔다 (헬스만 근육 그림이 있다)
+        <div className={styles.visuals} data-testid="exercise-visuals">
+          {shown?.motion && (
+            <ExerciseMotion
+              key={shown.id}
+              name={shown.name}
+              motion={shown.motion}
+              equipment={shown.equipment}
+              primary={shown.primaryMuscles}
+              secondary={shown.secondaryMuscles}
+            />
+          )}
+          {isGym && gymExercise && (
+            <MuscleMap name={gymExercise.name} primary={gymExercise.primaryMuscles} secondary={gymExercise.secondaryMuscles} />
+          )}
+        </div>
       )}
 
       {isGym ? (
@@ -377,43 +385,38 @@ function WorkoutFormInner({ date, editing, weightKg, onDone, onCancel, exercises
             </div>
           </fieldset>
 
-          <div className={styles.gymPick}>
-            <fieldset className={`${styles.group} ${styles.picker}`}>
-              <legend className={styles.legend}>
-                운동 <span className={styles.count}>{partExercises.length}개</span>
-              </legend>
-              {partEquipment.length > 1 && (
-                <div className={styles.equipments} role="radiogroup" aria-label="도구">
-                  {[{ value: 'ALL' as const, label: '전체' }, ...partEquipment].map((e) => (
-                    <label key={e.value} className={styles.equipment}>
-                      <input type="radio" name={name + '-equip'} checked={equip === e.value} onChange={() => setEquip(e.value)} />
-                      {e.label}
-                    </label>
-                  ))}
-                </div>
-              )}
-              {partExercises.length === 0 ? (
-                <p className={ui.hint}>이 부위의 운동이 없어요.</p>
-              ) : (
-                <div className={styles.exerciseList}>
-                  {partExercises.map((x) => (
-                    <label key={x.id} className={styles.exercise}>
-                      <input type="radio" name={name + '-gym'} checked={gymExercise?.id === x.id} onChange={() => setGymId(x.id)} />
-                      <span>{x.name}</span>
-                      <span className={styles.met}>
-                        {x.equipment ? `${equipmentLabel(x.equipment)} · ` : ''}MET {formatAmount(x.met)}
-                        {x.energySystem === 'MIXED' && ' · 무산소+유산소'}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              )}
-              {errors.exerciseId && <p className={ui.fieldError}>{errors.exerciseId}</p>}
-            </fieldset>
-            {gymExercise && (
-              <MuscleMap name={gymExercise.name} primary={gymExercise.primaryMuscles} secondary={gymExercise.secondaryMuscles} />
+          <fieldset className={`${styles.group} ${styles.picker}`}>
+            <legend className={styles.legend}>
+              운동 <span className={styles.count}>{partExercises.length}개</span>
+            </legend>
+            {partEquipment.length > 1 && (
+              <div className={styles.equipments} role="radiogroup" aria-label="도구">
+                {[{ value: 'ALL' as const, label: '전체' }, ...partEquipment].map((e) => (
+                  <label key={e.value} className={styles.equipment}>
+                    <input type="radio" name={name + '-equip'} checked={equip === e.value} onChange={() => setEquip(e.value)} />
+                    {e.label}
+                  </label>
+                ))}
+              </div>
             )}
-          </div>
+            {partExercises.length === 0 ? (
+              <p className={ui.hint}>이 부위의 운동이 없어요.</p>
+            ) : (
+              <div className={styles.exerciseList}>
+                {partExercises.map((x) => (
+                  <label key={x.id} className={styles.exercise}>
+                    <input type="radio" name={name + '-gym'} checked={gymExercise?.id === x.id} onChange={() => setGymId(x.id)} />
+                    <span>{x.name}</span>
+                    <span className={styles.met}>
+                      {x.equipment ? `${equipmentLabel(x.equipment)} · ` : ''}MET {formatAmount(x.met)}
+                      {x.energySystem === 'MIXED' && ' · 무산소+유산소'}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+            {errors.exerciseId && <p className={ui.fieldError}>{errors.exerciseId}</p>}
+          </fieldset>
 
           <div className={styles.row3}>
             <Field label="세트" type="number" inputMode="numeric" min={1} max={50} value={sets} onChange={(e) => setSets(e.target.value)} error={errors.sets} required />
