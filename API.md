@@ -128,7 +128,7 @@
   - `metLight`, `metVigorous`: 가볍게·힘들게 MET. 시간 운동만 있고 헬스는 null
   - `speedMetCurve`: `[{speedKmh, met}]`. 거리·속도로 강도를 정할 수 있는 운동(걷기·달리기·자전거·수영·로잉머신)만 값이 있고, 나머지는 빈 배열
 - **헬스 종목만 값이 있음**
-  - `bodyPart`: `CHEST`·`BACK`·`SHOULDER`·`LEGS`·`ARMS`·`CORE`
+  - `bodyPart`: `CHEST`·`BACK`·`SHOULDER`·`LEGS`·`BICEPS`·`TRICEPS`·`FOREARM`·`CORE` (V16에서 `ARMS`를 주 근육으로 이두·삼두·전완으로 나눴다)
   - `equipment`: `BARBELL`·`DUMBBELL`·`MACHINE`·`CABLE`·`BODYWEIGHT`·`KETTLEBELL`
   - `primaryMuscles`, `secondaryMuscles`: 근육 코드 18종. 예: `CHEST`, `FRONT_DELT`, `LATS`, `QUADS`
 - **화면용**
@@ -147,10 +147,14 @@
 
 - **`SETS`(헬스 종목 전용)**
   - 입력: `sets`(1~50), `reps`(1~100), `liftedKg`(0~500, 맨몸은 0), `intensity`(선택, `LIGHT`·`MODERATE`·`VIGOROUS`, 생략하면 보통)
-  - 1세트 시간 = (횟수 × 3초 + 휴식 120초) ÷ 60분(소수 둘째 자리). 10회면 2.5분, 5회 2.25분, 15회 2.75분.
+  - `weightSide`(선택, 생략하면 `BOTH`): 좌우가 따로 움직이는 머신·덤벨은 한쪽 무게만 적을 수 있다.
+    - `BOTH`: `liftedKg`가 전체 무게
+    - `EACH`: `liftedKg`가 한쪽 무게, 양쪽 동시. 전체 무게 = `liftedKg` × 2
+    - `ALTERNATE`: `liftedKg`가 한쪽 무게, 한쪽씩 번갈아. 전체 무게 = `liftedKg` × 2이고 한 세트에 횟수 × 2번 움직인다
+  - 1세트 시간 = (움직인 횟수 × 3초 + 휴식 120초) ÷ 60분(소수 둘째 자리). 10회면 2.5분, 5회 2.25분, 15회 2.75분. `ALTERNATE`는 움직인 횟수가 횟수 × 2라 10회면 3분.
   - MET = 종목 MET × 강도 배율(가볍게 0.7 · 보통 1.0 · 힘들게 1.2, Compendium 웨이트 트레이닝 3.5·5.0·6.0 기준). `metSnapshot`에 저장한다.
   - kcal = MET × 3.5 × 체중 ÷ 200 × (세트 × 1세트 시간)
-  - 무게는 볼륨 기록용이다. 무게로 칼로리를 구하는 검증된 식이 없다.
+  - 무게는 볼륨 기록용이다(볼륨 = 세트 × 횟수 × 전체 무게). 무게로 칼로리를 구하는 검증된 식이 없다.
   - V14 이전 헬스 기록(`set_minutes`·`intensity` 없음)은 세트 × 2.5분 · 기록 당시 MET 그대로 계산한다. 수정하면 새 방식으로 다시 계산한다.
 - **`TIME`(헬스가 아닌 운동 전용)**
   - 입력: `minutes`(1~1440, 필수)와 강도 하나. 강도는 아래 셋 중 하나만 보낼 수 있다.
@@ -169,7 +173,7 @@
 
 **응답 필드**
 
-- 기록: `id`, `date`, `exerciseId`, `mode`, `minutes`, `distanceKm`, `sets`, `reps`, `liftedKg`
+- 기록: `id`, `date`, `exerciseId`, `mode`, `minutes`, `distanceKm`, `sets`, `reps`, `liftedKg`, `weightSide`(헬스만, 이전 기록은 null = `BOTH`)
 - 계산값: `volumeKg`, `durationMinutes`(헬스는 세트 × 1세트 시간), `calculatedKcal`
 - 강도: `intensityBasis`(`LEVEL`·`DISTANCE`·`SPEED`, 이전 시간 기록은 null), `intensity`, `speedKmh`
 - 종목 정보: `bodyPart`, `energySystem`

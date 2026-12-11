@@ -152,6 +152,38 @@ class WorkoutModesIntegrationTest {
     }
 
     @Test
+    void perSideWeightDoublesVolumeAndAlternatingDoublesSetTime() throws Exception {
+        // 한쪽당 · 동시: 전체 무게 20 × 2 = 40kg → 볼륨 4 × 10 × 40 = 1600kg, 시간은 그대로 10분
+        create("""
+                {"date":"%s","exerciseId":%d,"mode":"SETS","sets":4,"reps":10,"liftedKg":20,"weightSide":"EACH"}
+                """.replace("%d", String.valueOf(bench)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.weightSide").value("EACH"))
+                .andExpect(jsonPath("$.liftedKg").value(20.0))
+                .andExpect(jsonPath("$.volumeKg").value(1600.0))
+                .andExpect(jsonPath("$.durationMinutes").value(10.0))
+                .andExpect(jsonPath("$.calculatedKcal").value(61.25));
+
+        // 한쪽당 · 번갈아: 한 세트에 10 × 2 = 20번 → (20 × 3초 + 120초) ÷ 60 = 3분, 3세트 9분
+        // 5.0 × 3.5 × 70 / 200 × 9 = 55.125 kcal, 볼륨 3 × 10 × 24 = 720kg
+        create("""
+                {"date":"%s","exerciseId":%d,"mode":"SETS","sets":3,"reps":10,"liftedKg":12,"weightSide":"ALTERNATE"}
+                """.replace("%d", String.valueOf(bench)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.weightSide").value("ALTERNATE"))
+                .andExpect(jsonPath("$.volumeKg").value(720.0))
+                .andExpect(jsonPath("$.durationMinutes").value(9.0))
+                .andExpect(jsonPath("$.calculatedKcal").value(closeTo(55.125, 0.001)));
+
+        // 생략하면 전체 무게(BOTH)
+        create("""
+                {"date":"%s","exerciseId":%d,"mode":"SETS","sets":1,"reps":10,"liftedKg":60}
+                """.replace("%d", String.valueOf(bench)))
+                .andExpect(jsonPath("$.weightSide").value("BOTH"))
+                .andExpect(jsonPath("$.volumeKg").value(600.0));
+    }
+
+    @Test
     void olderStrengthRecordsKeepTwoAndAHalfMinutesPerSet() throws Exception {
         String body = create("""
                 {"date":"%s","exerciseId":%d,"mode":"SETS","sets":4,"reps":5,"liftedKg":60}

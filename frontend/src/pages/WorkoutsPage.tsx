@@ -7,6 +7,9 @@ import {
   ENERGY_SYSTEMS,
   EQUIPMENT,
   INTENSITIES,
+  WEIGHT_SIDES,
+  loadMultiplier,
+  movementsPerSet,
   REST_SECONDS_PER_SET,
   SECONDS_PER_REP,
   setMinutes as minutesPerSet,
@@ -17,6 +20,7 @@ import {
   type EnergySystem,
   type Equipment,
   type Intensity,
+  type WeightSide,
   type Exercise,
   type WorkoutEntry,
   type WorkoutInput,
@@ -181,6 +185,9 @@ interface FormProps {
   onCancel: () => void;
 }
 
+/** 좌우 무게를 따로 정할 수 있는 도구 */
+const SPLIT_EQUIPMENT: Equipment[] = ['MACHINE', 'DUMBBELL', 'CABLE', 'KETTLEBELL'];
+
 /** 종목 선택값: 헬스면 'GYM', 그 밖의 운동은 운동 ID */
 type Sport = 'GYM' | number;
 /** 시간 운동의 강도 기준 */
@@ -211,6 +218,7 @@ function WorkoutFormInner({ date, editing, weightKg, onDone, onCancel, exercises
   const [sets, setSets] = useState(editing?.sets != null ? String(editing.sets) : '3');
   const [reps, setReps] = useState(editing?.reps != null ? String(editing.reps) : '10');
   const [lifted, setLifted] = useState(editing?.liftedKg != null ? String(editing.liftedKg) : '');
+  const [side, setSide] = useState<WeightSide>(editing?.weightSide ?? 'BOTH');
   const [minutes, setMinutes] = useState(editing?.minutes != null ? String(editing.minutes) : editing ? '' : '30');
   const [basis, setBasis] = useState<Basis>(
     editing?.mode === 'DISTANCE' ? 'DISTANCE' : editing?.intensityBasis === 'SPEED' ? 'SPEED' : editing?.intensityBasis === 'DISTANCE' ? 'DISTANCE' : 'LEVEL',
@@ -246,6 +254,11 @@ function WorkoutFormInner({ date, editing, weightKg, onDone, onCancel, exercises
     setEquip('ALL');
   };
 
+  // 좌우가 따로 움직일 수 있는 도구(머신·덤벨·케이블·케틀벨)만 한쪽 무게로 적을 수 있다
+  const canSplit = gymExercise != null && gymExercise.equipment != null && SPLIT_EQUIPMENT.includes(gymExercise.equipment);
+  const effectiveSide: WeightSide = canSplit ? side : 'BOTH';
+  const perSide = effectiveSide !== 'BOTH';
+
   const canPace = (sportExercise?.speedMetCurve.length ?? 0) > 0;
   const effectiveBasis: Basis = canPace ? basis : 'LEVEL';
 
@@ -270,7 +283,10 @@ function WorkoutFormInner({ date, editing, weightKg, onDone, onCancel, exercises
     : null;
   const estimate = isGym
     ? gymExercise &&
-      estimateKcal({ mode: 'SETS', met: strengthMet(gymExercise.met, level), sets: n(sets) || 0, reps: n(reps) || 0 }, weightKg)
+      estimateKcal(
+        { mode: 'SETS', met: strengthMet(gymExercise.met, level), sets: n(sets) || 0, reps: n(reps) || 0, weightSide: effectiveSide },
+        weightKg,
+      )
     : timeMet != null
       ? estimateKcal({ mode: 'TIME', met: timeMet, minutes: m || 0 }, weightKg)
       : null;
@@ -287,7 +303,7 @@ function WorkoutFormInner({ date, editing, weightKg, onDone, onCancel, exercises
       if (!(Number.isInteger(s) && s >= 1 && s <= 50)) errs.sets = '1~50 사이 정수로 입력해 주세요.';
       if (!(Number.isInteger(r) && r >= 1 && r <= 100)) errs.reps = '1~100 사이 정수로 입력해 주세요.';
       if (!(l >= 0 && l <= 500)) errs.liftedKg = '0~500kg으로 입력해 주세요. 맨몸 운동은 0이에요.';
-      if (gymExercise) input = { date, exerciseId: gymExercise.id, mode: 'SETS', sets: s, reps: r, liftedKg: Math.round(l * 10) / 10, intensity: level };
+      if (gymExercise) input = { date, exerciseId: gymExercise.id, mode: 'SETS', sets: s, reps: r, liftedKg: Math.round(l * 10) / 10, weightSide: effectiveSide, intensity: level };
     } else {
       if (!sportExercise) errs.exerciseId = '종목을 선택해 주세요.';
       if (!(Number.isInteger(m) && m >= 1 && m <= 1440)) errs.minutes = '1~1440분 사이 정수로 입력해 주세요.';
@@ -418,14 +434,27 @@ function WorkoutFormInner({ date, editing, weightKg, onDone, onCancel, exercises
             {errors.exerciseId && <p className={ui.fieldError}>{errors.exerciseId}</p>}
           </fieldset>
 
+          {canSplit && (
+            <div className={styles.modes} role="radiogroup" aria-label="무게 기준">
+              {WEIGHT_SIDES.map((w) => (
+                <label key={w.value} className={styles.mode}>
+                  <input type="radio" name={name + '-side'} checked={effectiveSide === w.value} onChange={() => setSide(w.value)} />
+                  {w.label}
+                </label>
+              ))}
+            </div>
+          )}
           <div className={styles.row3}>
             <Field label="세트" type="number" inputMode="numeric" min={1} max={50} value={sets} onChange={(e) => setSets(e.target.value)} error={errors.sets} required />
             <Field label="횟수 (회)" type="number" inputMode="numeric" min={1} max={100} value={reps} onChange={(e) => setReps(e.target.value)} error={errors.reps} required />
-            <Field label="무게 (kg)" type="number" inputMode="decimal" min={0} max={500} step="0.5" value={lifted} onChange={(e) => setLifted(e.target.value)} error={errors.liftedKg} placeholder="맨몸 0" required />
+            <Field label={perSide ? '한쪽 무게 (kg)' : '무게 (kg)'} type="number" inputMode="decimal" min={0} max={500} step="0.5" value={lifted} onChange={(e) => setLifted(e.target.value)} error={errors.liftedKg} placeholder="맨몸 0" required />
           </div>
           {n(sets) > 0 && n(reps) > 0 && n(lifted) >= 0 && (
             <p className={ui.hint} data-testid="volume">
-              볼륨 {formatKcal(n(sets) * n(reps) * n(lifted))}kg · 약 {formatAmount(n(sets) * minutesPerSet(n(reps)))}분 추정
+              {perSide && `양쪽 ${formatAmount(n(lifted) * loadMultiplier(effectiveSide))}kg · `}
+              볼륨 {formatKcal(n(sets) * n(reps) * n(lifted) * loadMultiplier(effectiveSide))}kg · 약{' '}
+              {formatAmount(n(sets) * minutesPerSet(movementsPerSet(effectiveSide, n(reps))))}분 추정
+              {effectiveSide === 'ALTERNATE' && ' (한쪽씩 하므로 세트당 횟수 × 2)'}
             </p>
           )}
           {gymExercise && (

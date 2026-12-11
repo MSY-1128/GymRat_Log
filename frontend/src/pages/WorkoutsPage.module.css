@@ -75,7 +75,8 @@
 /* 부위 6칸 */
 .parts {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  /* 가슴·등·어깨·하체 / 이두·삼두·전완·복근: 4칸 두 줄 */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 3px;
   padding: 4px;
   border-radius: var(--radius-sm);
@@ -258,10 +259,6 @@
 }
 
 @media (max-width: 760px) {
-  .parts {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   .row3 {
     gap: 8px;
   }

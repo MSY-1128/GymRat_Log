@@ -101,12 +101,45 @@ describe('운동 기록', () => {
 
     await waitFor(() =>
       expect(posted(state)).toEqual({
-        date: DAY, exerciseId: 5, mode: 'SETS', sets: 4, reps: 5, liftedKg: 100, intensity: 'VIGOROUS',
+        date: DAY, exerciseId: 5, mode: 'SETS', sets: 4, reps: 5, liftedKg: 100, weightSide: 'BOTH', intensity: 'VIGOROUS',
       }),
     );
     const item = await screen.findByText('하체 · 4세트 × 5회 × 100kg · 힘들게');
     expect(item.closest('li')).toHaveTextContent('79 kcal');
     expect(item.closest('li')).toHaveTextContent('무산소');
+  });
+
+  it('splits arms into biceps and triceps and lets split equipment take per-side weight', async () => {
+    const { user, state } = setup();
+    const form = await screen.findByRole('form', { name: '운동 추가' });
+    await user.click(within(form).getByRole('radio', { name: '헬스' }));
+
+    // 바벨 종목은 무게 기준을 고르지 않는다
+    expect(within(form).queryByRole('radiogroup', { name: '무게 기준' })).not.toBeInTheDocument();
+
+    await user.click(within(form).getByRole('radio', { name: '삼두' }));
+    expect(within(form).getByRole('radio', { name: /트라이셉스 푸시다운/ })).toBeChecked();
+    expect(within(form).queryByRole('radio', { name: /덤벨 컬/ })).not.toBeInTheDocument();
+
+    await user.click(within(form).getByRole('radio', { name: '이두' }));
+    expect(within(form).getByRole('radio', { name: /덤벨 컬/ })).toBeChecked();
+    const sides = within(form).getByRole('radiogroup', { name: '무게 기준' });
+    expect(within(sides).getByRole('radio', { name: '전체 무게' })).toBeChecked();
+
+    // 한쪽당 · 동시: 3세트 × 10회 × 한쪽 12kg → 양쪽 24kg, 볼륨 720kg, 시간은 그대로 7.5분
+    await user.click(within(sides).getByRole('radio', { name: '한쪽당 · 동시' }));
+    await user.type(within(form).getByLabelText('한쪽 무게 (kg)'), '12');
+    expect(within(form).getByTestId('volume')).toHaveTextContent('양쪽 24kg · 볼륨 720kg · 약 7.5분 추정');
+
+    // 한쪽당 · 번갈아: 한 세트에 20번 → (20×3초 + 2분) = 3분, 3세트 9분
+    // 3.5 × 3.5 × 70 / 200 × 9 = 38.6 → 39 kcal
+    await user.click(within(sides).getByRole('radio', { name: '한쪽당 · 번갈아' }));
+    expect(within(form).getByTestId('volume')).toHaveTextContent('양쪽 24kg · 볼륨 720kg · 약 9분 추정');
+    expect(within(form).getByTestId('estimate')).toHaveTextContent('39 kcal');
+
+    await user.click(within(form).getByRole('button', { name: '운동 추가' }));
+    await waitFor(() => expect(posted(state)).toMatchObject({ exerciseId: 8, liftedKg: 12, weightSide: 'ALTERNATE' }));
+    expect(await screen.findByText(/이두 · 3세트 × 10회 × 한쪽 12kg · 번갈아/)).toBeInTheDocument();
   });
 
   it('records aerobic time with distance or speed', async () => {
@@ -183,7 +216,7 @@ describe('운동 기록', () => {
       id: 9, date: DAY, exerciseId: 4, mode: 'SETS', minutes: null, distanceKm: null, sets: 3, reps: 15,
       liftedKg: 0, volumeKg: 0, durationMinutes: 7.5, bodyPart: 'CHEST', nameSnapshot: '푸시업',
       weightKgSnapshot: 70, metSnapshot: 3.8, kcalPerKgKmSnapshot: null, intensityBasis: null, intensity: null,
-      speedKmh: null, energySystem: 'ANAEROBIC', calculatedKcal: 34.9125,
+      speedKmh: null, energySystem: 'ANAEROBIC', calculatedKcal: 34.9125, weightSide: null,
     });
     await user.click(await screen.findByRole('button', { name: '푸시업 기록 수정' }));
     const form = screen.getByRole('form', { name: '운동 수정' });

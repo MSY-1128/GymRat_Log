@@ -200,7 +200,7 @@ export interface Page<T> {
 
 /** STRENGTH: 헬스(세트·횟수·무게), TIME: 시간(거리 계수가 있으면 거리도) */
 export type ExerciseKind = 'STRENGTH' | 'TIME';
-export type BodyPart = 'CHEST' | 'BACK' | 'SHOULDER' | 'LEGS' | 'ARMS' | 'CORE';
+export type BodyPart = 'CHEST' | 'BACK' | 'SHOULDER' | 'LEGS' | 'BICEPS' | 'TRICEPS' | 'FOREARM' | 'CORE';
 export type WorkoutMode = 'TIME' | 'DISTANCE' | 'SETS';
 
 export interface Exercise {
@@ -310,7 +310,9 @@ export const BODY_PARTS: { value: BodyPart; label: string }[] = [
   { value: 'BACK', label: '등' },
   { value: 'SHOULDER', label: '어깨' },
   { value: 'LEGS', label: '하체' },
-  { value: 'ARMS', label: '팔' },
+  { value: 'BICEPS', label: '이두' },
+  { value: 'TRICEPS', label: '삼두' },
+  { value: 'FOREARM', label: '전완' },
   { value: 'CORE', label: '복근' },
 ];
 
@@ -366,7 +368,7 @@ export interface WorkoutEntry {
   sets: number | null;
   reps: number | null;
   liftedKg: number | null;
-  /** 헬스 볼륨(세트 × 횟수 × 무게) */
+  /** 헬스 볼륨(세트 × 횟수 × 전체 무게. 한쪽당 무게면 × 2) */
   volumeKg: number | null;
   /** 운동 시간(헬스는 세트 × 2.5분 추정) */
   durationMinutes: number;
@@ -381,6 +383,8 @@ export interface WorkoutEntry {
   speedKmh: number | null;
   energySystem: EnergySystem;
   calculatedKcal: number;
+  /** 헬스 무게 기준. 헬스가 아니거나 이전 기록이면 null(= 합계) */
+  weightSide: WeightSide | null;
 }
 
 /** mode별로 필요한 값만 보낸다. TIME: minutes + (intensity | distanceKm | speedKmh) / SETS: sets·reps·liftedKg */
@@ -395,7 +399,25 @@ export interface WorkoutInput {
   liftedKg?: number | null;
   intensity?: Intensity | null;
   speedKmh?: number | null;
+  weightSide?: WeightSide | null;
 }
+
+/**
+ * 헬스 무게 기준. 좌우가 따로 움직이는 머신·덤벨은 한쪽 무게만 적을 수 있다.
+ * BOTH: 전체(합계) 무게 / EACH: 한쪽당, 양쪽 동시 / ALTERNATE: 한쪽당, 한쪽씩 번갈아(한 세트에 횟수 × 2번)
+ */
+export type WeightSide = 'BOTH' | 'EACH' | 'ALTERNATE';
+
+export const WEIGHT_SIDES: { value: WeightSide; label: string }[] = [
+  { value: 'BOTH', label: '전체 무게' },
+  { value: 'EACH', label: '한쪽당 · 동시' },
+  { value: 'ALTERNATE', label: '한쪽당 · 번갈아' },
+];
+
+/** 입력 무게 × 이 수 = 전체 무게. 서버 WeightSide.loadMultiplier와 같다. */
+export const loadMultiplier = (s: WeightSide | null | undefined): number => (s === 'EACH' || s === 'ALTERNATE' ? 2 : 1);
+/** 한 세트에 실제로 움직이는 횟수(번갈아 하면 × 2). 서버 WeightSide.movementsPerSet와 같다. */
+export const movementsPerSet = (s: WeightSide | null | undefined, reps: number): number => (s === 'ALTERNATE' ? reps * 2 : reps);
 
 /** 헬스 1회 수행 시간(초)·세트 사이 휴식(초). 서버 Calculator와 같다. */
 export const SECONDS_PER_REP = 3;

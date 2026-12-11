@@ -23,7 +23,8 @@ import java.time.LocalDate;
  * <ul>
  *   <li>TIME: MET × 3.5 × 체중 / 200 × 분. MET는 체감 강도 또는 속도(거리 ÷ 시간)로 정한다</li>
  *   <li>DISTANCE(이전 기록만): 거리 계수 × 체중 × km</li>
- *   <li>SETS: MET × 3.5 × 체중 / 200 × (세트 × 2.5분). 무게·횟수는 볼륨 기록용</li>
+ *   <li>SETS: MET × 3.5 × 체중 / 200 × (세트 × 1세트 시간). 1세트 시간은 횟수로 정하고(번갈아 하면 횟수 × 2),
+ *       무게는 볼륨 기록용(한쪽당이면 × 2)</li>
  * </ul>
  */
 @Entity
@@ -84,6 +85,11 @@ public class ExerciseEntry extends BaseEntity {
     @Column(name = "set_minutes")
     private BigDecimal setMinutes;
 
+    /** 헬스 무게 기준. 이전 기록과 헬스가 아닌 기록은 null(= 합계) */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "weight_side", length = 10)
+    private WeightSide weightSide;
+
     protected ExerciseEntry() {
     }
 
@@ -124,6 +130,7 @@ public class ExerciseEntry extends BaseEntity {
         this.intensity = d.intensity();
         this.speedKmh = d.speedKmh();
         this.setMinutes = d.setMinutes();
+        this.weightSide = d.weightSide();
         if (d.mode() != WorkoutMode.DISTANCE) {
             // 이전 거리 기록을 다른 방식으로 바꾸면 km당 계수는 더 쓰지 않는다
             this.kcalPerKgKmSnapshot = null;
@@ -153,9 +160,17 @@ public class ExerciseEntry extends BaseEntity {
         };
     }
 
-    /** 헬스 볼륨(세트 × 횟수 × 무게). 헬스가 아니면 null. */
+    /** 헬스 볼륨(세트 × 횟수 × 전체 무게). 한쪽당 무게면 양쪽을 더해 × 2. 헬스가 아니면 null. */
     public BigDecimal volumeKg() {
-        return mode == WorkoutMode.SETS ? Calculator.volume(sets, reps, liftedKg) : null;
+        if (mode != WorkoutMode.SETS) {
+            return null;
+        }
+        int sides = weightSide == null ? 1 : weightSide.loadMultiplier();
+        return Calculator.volume(sets, reps, liftedKg.multiply(BigDecimal.valueOf(sides)));
+    }
+
+    public WeightSide getWeightSide() {
+        return weightSide;
     }
 
     public LocalDate getDate() {

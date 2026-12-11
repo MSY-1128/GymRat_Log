@@ -55,11 +55,14 @@ public record WorkoutRequest(
         @DecimalMin(value = "0.5", message = "시속 0.5km 이상이어야 합니다.")
         @DecimalMax(value = "80", message = "시속 80km 이하여야 합니다.")
         @Digits(integer = 2, fraction = 2, message = "소수 둘째 자리까지 입력해 주세요.")
-        BigDecimal speedKmh
+        BigDecimal speedKmh,
+
+        /** 헬스 무게 기준. 생략하면 BOTH(입력 무게 = 양쪽 합계). */
+        WeightSide weightSide
 ) {
 
     /** 시간 기록(이전 형식). */
     public WorkoutRequest(LocalDate date, Long exerciseId, Integer minutes) {
-        this(date, exerciseId, minutes, null, null, null, null, null, null, null);
+        this(date, exerciseId, minutes, null, null, null, null, null, null, null, null);
     }
 }

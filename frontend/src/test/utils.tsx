@@ -30,7 +30,7 @@ import type {
   User,
   WorkoutEntry,
 } from '../api/types';
-import { setMinutes, strengthMet } from '../api/types';
+import { loadMultiplier, movementsPerSet, setMinutes, strengthMet } from '../api/types';
 
 export function renderWithProviders(ui: ReactElement, route = '/') {
   const client = createQueryClient(true);
@@ -186,6 +186,8 @@ export function createFakeServer() {
       gymEx(5, '스쿼트', 6, 'LEGS', 'BARBELL', ['QUADS', 'GLUTES'], ['ADDUCTORS', 'HAMSTRINGS'], 'squat'),
       timeEx(6, '요가', 'ANAEROBIC', 2.3, 3, 4, [], 'yoga'),
       { ...gymEx(7, '점프 스쿼트', 8, 'LEGS', 'BODYWEIGHT', ['QUADS', 'GLUTES'], ['CALVES'], 'squat:jump'), energySystem: 'MIXED' },
+      gymEx(8, '덤벨 컬', 3.5, 'BICEPS', 'DUMBBELL', ['BICEPS'], ['FOREARMS'], 'curl'),
+      gymEx(9, '트라이셉스 푸시다운', 3.5, 'TRICEPS', 'CABLE', ['TRICEPS'], [], 'pushdown'),
     ] as Exercise[],
     meals: [] as MealEntry[],
     workouts: [] as WorkoutEntry[],
@@ -722,7 +724,8 @@ export function createFakeServer() {
       const km = basis === 'DISTANCE' ? body.distanceKm : basis === 'SPEED' ? Math.round(((body.speedKmh * body.minutes) / 60) * 100) / 100 : null;
       const met =
         mode === 'SETS' ? strengthMet(ex.met, intensity!) : speed != null ? metForSpeed(ex.speedMetCurve, speed) : intensity === 'LIGHT' ? ex.metLight! : intensity === 'VIGOROUS' ? ex.metVigorous! : ex.met;
-      const duration = mode === 'SETS' ? Math.round(body.sets * setMinutes(body.reps) * 100) / 100 : body.minutes;
+      const side = mode === 'SETS' ? (body.weightSide ?? 'BOTH') : null;
+      const duration = mode === 'SETS' ? Math.round(body.sets * setMinutes(movementsPerSet(side, body.reps)) * 100) / 100 : body.minutes;
       const entry: WorkoutEntry = {
         id: prev?.id ?? state.nextId++,
         date: body.date,
@@ -733,7 +736,8 @@ export function createFakeServer() {
         sets: mode === 'SETS' ? body.sets : null,
         reps: mode === 'SETS' ? body.reps : null,
         liftedKg: mode === 'SETS' ? body.liftedKg : null,
-        volumeKg: mode === 'SETS' ? body.sets * body.reps * body.liftedKg : null,
+        volumeKg: mode === 'SETS' ? body.sets * body.reps * body.liftedKg * loadMultiplier(side) : null,
+        weightSide: side,
         durationMinutes: duration,
         bodyPart: ex.bodyPart,
         nameSnapshot: ex.name,
