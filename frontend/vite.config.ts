@@ -27,6 +27,9 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     allowedHosts,
+    // Windows 폴더를 마운트한 Docker 컨테이너에서는 파일 변경 알림이 오지 않는다.
+    // 컨테이너로 띄울 때 VITE_POLL=1을 주면 폴링으로 변경을 감지한다(로컬 실행은 그대로).
+    watch: process.env.VITE_POLL === '1' ? { usePolling: true, interval: 300 } : undefined,
     proxy: {
       '/api': { target: backendUrl, changeOrigin: false },
     },
